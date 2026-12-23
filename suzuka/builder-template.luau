@@ -344,26 +344,29 @@ local function roadSurfaceError(object, request)
     local right, up = request.cf.RightVector, request.cf.UpVector
     local back = Vector3.new(right.Y*up.Z-right.Z*up.Y, right.Z*up.X-right.X*up.Z, right.X*up.Y-right.Y*up.X)
     local actualUp = object.CFrame.UpVector
-    local actualTop = object.Position + actualUp * (object.Size.Y / 2)
-    local maximum, cornerMaximum = 0, 0
+    local centerDelta = (request.cf.Position - object.Position) + (up * (request.size.Y/2) - actualUp * (object.Size.Y/2))
+    local midspanError = (math.abs(centerDelta:Dot(actualUp)) + math.abs(right:Dot(actualUp)) * (request.size.X/2)) / math.abs(actualUp.Y)
+    local topError = midspanError + math.abs(back:Dot(actualUp) / actualUp.Y) * (request.size.Z/2)
     local actualRight = object.CFrame.RightVector
     local actualBack = Vector3.new(actualRight.Y*actualUp.Z-actualRight.Z*actualUp.Y, actualRight.Z*actualUp.X-actualRight.X*actualUp.Z, actualRight.X*actualUp.Y-actualRight.Y*actualUp.X)
-    -- Compare the two top planes at all four requested corners. This catches
-    -- pitch and banking errors that a position-only replication check misses.
+    local widthDelta = right * (request.size.X/2) - actualRight * (object.Size.X/2)
+    local lengthDelta = back * (request.size.Z/2) - actualBack * (object.Size.Z/2)
+    local cornerMaximum = 0
     for _, side in ipairs({-1,1}) do for _, along in ipairs({-1,1}) do
-        local corner = request.cf.Position + up * (request.size.Y/2) + right * (side*request.size.X/2) + back * (along*request.size.Z/2)
-        maximum = math.max(maximum, math.abs((corner-actualTop):Dot(actualUp)/actualUp.Y))
-        local actualCorner = actualTop + actualRight * (side*object.Size.X/2) + actualBack * (along*object.Size.Z/2)
-        cornerMaximum = math.max(cornerMaximum, (actualCorner-corner).Magnitude)
+        cornerMaximum = math.max(cornerMaximum, (centerDelta + widthDelta * side + lengthDelta * along).Magnitude)
     end end
-    return maximum, cornerMaximum
+    return topError, cornerMaximum, midspanError
 end
 local function roadSurfaceMatches(object,request,positionError,sizeError)
-    local topError,cornerError=roadSurfaceError(object,request)
+    local topError,cornerError,midspanError=roadSurfaceError(object,request)
     if not topError then return true end
     local scale=math.max(1,request.scale)
     if positionError>.01*scale or sizeError>.01*scale then return false,"road position/size exceeds the surface tolerance" end
-    if topError>.008*scale then return false,string.format("road top differs by %.5f studs",topError) end
+    local heightLimit = .008 * scale
+    local pitchAllowance = (request.size.Z/2) * .00004
+    local endLimit = math.max(heightLimit, math.min(pitchAllowance, .02 * scale))
+    if midspanError > heightLimit then return false,string.format("road midspan differs by %.5f studs (limit %.5f)",midspanError,heightLimit) end
+    if topError > endLimit then return false,string.format("road top differs by %.5f studs (limit %.5f)",topError,endLimit) end
     if cornerError>.03*scale then return false,string.format("road corners differ by %.5f studs",cornerError) end
     return true
 end

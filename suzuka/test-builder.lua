@@ -734,6 +734,44 @@ assert(measured.confirmed == 1 and measured.maxTopErrorStuds < .000001, "Confirm
 measured.confirmed = 999
 assert(api.SurfaceReport().confirmed == 1, "SurfaceReport must not expose mutable builder counters")
 
+do
+    local originalPart = fixtureDocument.parts[2]
+    fixtureDocument.parts[2] = {1343.2452,80.0274,1761.0183,44.0276,.5,968.6341,1,.99951073,-.0312603,-.00104839,.03127787,.9989491,.03350222}
+    local function straightFixture()
+        withRoadRole()
+        fixtureDocument.meta.catalogRoles[1].partIndices = {0,1}
+        return loadBuilder()
+    end
+    local function pitchSecondSlab(part, angle)
+        if #calls ~= 2 then return end
+        local frame = part.CFrame
+        local up = frame.UpVector * math.cos(angle) + frame.BackVector * math.sin(angle)
+        part.CFrame = CFrame.fromMatrix(part.Position, frame.RightVector, up)
+    end
+    api = straightFixture()
+    placementOverride = function(part) pitchSecondSlab(part, .00002768) end
+    api.Build()
+    local report = api.SurfaceReport()
+    assert(api.State == "complete" and report.worstIndex == 2 and math.abs(report.maxTopErrorStuds - .01342) < .00001, "Accept measured pitch rounding on Suzuka part 2")
+    local originalOrigin = api.RequestDiagnostics().origin
+    api = loadBuilder()
+    api.Config.Origin = originalOrigin
+    api.Build()
+    assert(api.State == "complete" and api.ReusedCount == 2 and #calls == 2, "Reconcile the rounded straight without sending a duplicate")
+
+    api = straightFixture()
+    placementOverride = function(part) pitchSecondSlab(part, .00005) end
+    assert(not pcall(api.Build) and api.NextIndex == 2 and #calls == 2, "Reject excessive pitch even on the longest slab")
+    assert(not pcall(api.Build) and #calls == 2, "Do not resend the rejected slab on resume")
+
+    api = straightFixture()
+    placementOverride = function(part)
+        if #calls == 2 then part.CFrame = cf(0,.009,0) * part.CFrame end
+    end
+    assert(not pcall(api.Build) and api.NextIndex == 2, "Do not relax the height limit for a translated long slab")
+    fixtureDocument.parts[2] = originalPart
+end
+
 api = withRoadRole()
 placementOverride = function(o) o.CFrame = cf(o.Position + vector(0,.003,0)) * CFrame.fromMatrix(vector(), o.CFrame.RightVector, o.CFrame.UpVector) end
 api.Build()

@@ -127,6 +127,10 @@ assert(loadstring(readfile("Suzuka/suzuka-checkpoint.lua")))()
 Save the partial game build before leaving. After rejoining, load that matching
 saved slot, then paste `suzuka-resume.lua`. Use `_G.SuzukaBuilder` for configuration
 and `_G.SuzukaBuilder.SurfaceReport()` for measured road confirmation errors.
+At normal scale the builder checks the full width at midspan within 0.008 stud.
+Only slabs longer than 400 studs get extra room for pitch rounding at the ends:
+0.00004 times the half-length, capped at 0.02 stud. The 0.03-stud corner limit
+still applies. These checks do not change the planned track or retry placements.
 Other circuits keep their own globals and checkpoint files.
 
 ### Building as a moderator in your friend's server
