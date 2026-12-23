@@ -825,6 +825,55 @@ for _, control in ipairs(gui:FindFirstChild("SuzukaBuilderPanel"):GetDescendants
 end
 assert(panelTitle, "The Suzuka panel must use its circuit name")
 
+local previousDocument = fixtureDocument
+fixtureDocument = {
+    meta = {format="suzuka-elevated-v1", gameTarget=previousDocument.meta.gameTarget,
+        partCount=10, palette=previousDocument.meta.palette, planBounds={min={-3,-1,-3},max={183,0,3}},
+        circuitDetails={}, groups={gravel={2},runoff={2},barriers={3},pitBuildings={4},grandstands={5},
+            gridPaint={6},brakeBoards={7},wheel={8},groves={9}}},
+    parts = {},
+}
+for index=1,10 do fixtureDocument.parts[index] = {(index-1)*20,-.5,0,6,1,6,1,1,0,0,0,1,0} end
+api = fresh()
+assert(not pcall(api.BuildStep) and #calls == 0, "Step 1 must require the grass plate")
+child(builds,"Part","OriginalGrass")
+child(builds,"Part","UnrelatedPart")
+assert(not pcall(api.BuildStep) and #calls == 0, "Step 1 must refuse unrelated existing parts")
+builds:FindFirstChild("UnrelatedPart"):Destroy()
+pauseAfterFirst = true
+api.BuildStep()
+assert(api.Step == 1 and api.NextIndex == 2 and #calls == 1 and api.State == "paused", "A manual pause must stay in the current step")
+assert(not pcall(api.Build) and not pcall(api.Repair) and #calls == 1, "Full build and repair must not skip a step")
+pauseAfterFirst, rejectAt = false, 2
+assert(not pcall(api.BuildStep) and #calls == 2 and api.NextIndex == 2 and api.State == "unconfirmed", "An uncertain placement must stop the current step")
+assert(not pcall(api.BuildStep) and #calls == 2, "An uncertain step request must never be resent")
+local pendingStep = calls[2]
+local lateStep = instance("Part")
+lateStep.Name, lateStep.CFrame, lateStep.Size, lateStep.Color, lateStep.Material = pendingStep[1], pendingStep[2], pendingStep[3], pendingStep[5], pendingStep[6]
+lateStep.Anchored, lateStep.CanCollide, lateStep.Parent = true, true, builds
+api.BuildStep()
+assert(api.Step == 2 and api.NextIndex == 3 and #calls == 2, "A late result at the boundary must advance without a duplicate")
+placedCountOverride = function()
+    assert(not pcall(api.Preview) and not pcall(api.Inspect), "Preflight must lock the preview and catalog")
+    return #builds:GetChildren() == 3 and 3 or 5
+end
+assert(not pcall(api.BuildStep) and api.NextIndex == 4 and api.Step == 2 and #calls == 3, "A boundary count mismatch must not advance")
+assert(not pcall(checkpointBuilder), "Cannot export an unchecked boundary")
+assert(not pcall(api.BuildStep) and api.Step == 2 and #calls == 3, "The boundary must be rechecked before continuing")
+placedCountOverride = nil
+api.BuildStep()
+assert(api.Step == 3 and api.NextIndex == 4 and #calls == 3, "Rechecking a boundary must not place anything")
+assert(checkpointBuilder().staged, "A stepped checkpoint must preserve staged mode")
+api = loadBuilder("Suzuka/suzuka-plan.json",nil,"resume")
+assert(api.Step == 3 and api.NextIndex == 4 and #calls == 3, "A staged checkpoint resumes at the next step")
+for number=3,9 do
+    api.BuildStep()
+    assert(api.Step == number+1 and api.NextIndex == number+2 and #calls == number+1, "The step must stop at its own boundary")
+end
+assert(api.State == "complete" and #builds:GetChildren() == 11 and not pcall(api.BuildStep) and #calls == 10, "The final step must verify the total and stop")
+fixtureDocument = previousDocument
+api = fresh()
+
 -- HTTP_LOADER_TESTS
 assert(_G.SepangBuilder == elevatedSentinel, "All Suzuka operations must preserve the elevated builder")
-return "PASS: ribbon placement, UUIDs, preview, floor alignment, access, pause/resume and late results"
+return "PASS: ribbon placement, UUIDs, preview, access, pause/resume, late results and staged boundaries"

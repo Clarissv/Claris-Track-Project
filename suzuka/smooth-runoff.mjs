@@ -5,6 +5,7 @@ import {constrainSurfaces,clearanceAudit} from './lib/bulk-terrain.mjs';
 import {carveTerrain} from './lib/domain.mjs';
 import {auditRunoff} from './audit-runoff.mjs';
 import {compactRunoff} from './compact-runoff.mjs';
+import {oppositeGrades} from './barrier-support.mjs';
 import {checkBudget} from './budget.mjs';
 const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 function distance(poly,x,z){let positive=true,negative=true,best=Infinity;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1],c=dx*(z-a[1])-dz*(x-a[0]);positive&&=c>=-1e-6;negative&&=c<=1e-6;const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));best=Math.min(best,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz));}return positive||negative?0:best;}
@@ -20,6 +21,7 @@ export function smoothRunoff(plan){const {parts,meta}=plan,before=auditRunoff(pl
     const gap=s=>{if(s.kind!==kind)return Infinity;let d=Math.max(0,s.start-index,index-s.end);return kind==='main'?Math.min(d,n-d):d;};
     const first=candidates.find(s=>gap(s)<64);if(!first)return baseline;
     other=candidates.find(s=>gap(s)>500&&s.d<80);
+    if(!meta.heightProfile&&kind==='main'&&other?.kind==='main'&&oppositeGrades(index,other.start))return first.y;
     if(!other)return first.y;const w1=1/(first.d+.05)**2,w2=(1-other.d/80)**2/(other.d+.05)**2;return (first.y*w1+other.y*w2)/(w1+w2);
   }
   const remap=new Map(),recoverySpans=[],apronSpans=[],domain={center:[meta.placementAnchor.position[0],meta.placementAnchor.position[2]],halfSize:200,guard:.1};

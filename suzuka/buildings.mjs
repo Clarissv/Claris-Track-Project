@@ -219,7 +219,7 @@ export function addBuildings(plan){
   meta.structures=[];
   pitComplex(plan,colors);
   const ground=collisionSampler(meta.groups.terrain.map(index=>parts[index]));
-  grandstand(plan,colors,ground,{name:'Main grandstand',front:[1397,0,1270],right:[1,0,0],length:850,main:true,roof:true});
+  grandstand(plan,colors,ground,{name:'Main grandstand',front:[1407,0,1026],right:[1,0,0],length:866,main:true,roof:true});
   grandstand(plan,colors,ground,{name:'First corner approach',front:[1399,0,2026],right:[1,0,0],length:540});
   const stands=[
     ['First corner',150,1,165,220,true],['S curves',206,1,96,245],['Dunlop',256,1,149,200],

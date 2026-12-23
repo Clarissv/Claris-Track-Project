@@ -10,7 +10,9 @@ fs.writeFileSync(new URL('build-pit-base-join.png',here),render(plan,1400,850,{t
 for(const [name,target,span,yaw,pitch,foreground] of [
   ['pit-buildings',[1240,125,1108],830,1.94,.19,'grandstands'],
   ['race-control',[1246,135,918],295,1.9,.17,'grandstands'],
-  ['grandstand',[1430,119,1270],980,-1.28,.22,'pitBuildings'],
+  ['grandstand',[1430,119,1026],980,-1.28,.22,'pitBuildings'],
+  ['200r-bank',[-1040,145,-1710],425,1.85,.20],
+  ['backstretch',[-1054,143,-1735],510,-1.23,.105,'groves'],
   ['paddock',[1330,122,1170],920,2.66,.55],
   ['starting-grid',plan.meta.circuitDetails.start,238,3.04,.33],
   ['wheel',plan.meta.circuitDetails.wheel.center,520,-2.38,.27],

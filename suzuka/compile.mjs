@@ -8,6 +8,7 @@ import {addPitBase} from './pit-base.mjs';
 import {addSpawnAccess} from './spawn-access.mjs';
 import {lowerDatum} from './lower-datum.mjs';
 import {addBuildings} from './buildings.mjs';
+import {supportBarriers} from './barrier-support.mjs';
 import {verifyBuildings} from './audit-buildings.mjs';
 import {addCircuitDetails} from './circuit-details.mjs';
 import {checkBudget} from './budget.mjs';
@@ -16,6 +17,7 @@ const surface=smoothRunoff(JSON.parse(fs.readFileSync(new URL('suzuka-plan.json'
 const plan=surface.meta.heightProfile?addPitBase(weldRunoff(surface)):weldRunoff(addPitBase(surface));
 if(plan.meta.heightProfile)addSpawnAccess(lowerDatum(plan));
 else {
+  supportBarriers(plan);
   addBuildings(plan);
   plan.meta.buildingAudit=verifyBuildings(plan);
   addCircuitDetails(plan);

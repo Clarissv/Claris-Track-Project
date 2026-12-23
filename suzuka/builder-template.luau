@@ -1,5 +1,4 @@
 -- Elevated Suzuka builder for Jakarta (place 14005966837).
--- Suzuka 2001 model and TUM route, connected asphalt ramps, elevated crossover and terrain.
 -- Template: use suzuka-run.lua to load the builder and its separate JSON plan.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -34,9 +33,41 @@ local CONFIG = {
 }
 -- GENERATED_DATA
 
+local steps = {}
+if meta.circuitDetails then
+    local groups = meta.groups
+    local stops = {}
+    local function stop(name, last)
+        assert(finite(last) and last % 1 == 0 and last > 0 and last <= #PLAN, "Suzuka: invalid step boundary")
+        if not stops[last] then
+            steps[#steps + 1] = {name=name, last=last}
+            stops[last] = true
+        end
+    end
+    stop("Roads + kerbs", groups.gravel[1])
+    stop("Gravel + runoff", groups.barriers[1])
+    stop("Walls + terrain", groups.pitBuildings[1])
+    stop("Pit buildings", groups.grandstands[1])
+    stop("Grandstands", groups.gridPaint[1])
+    stop("Grid + gantry", groups.brakeBoards[1])
+    stop("Braking boards", groups.wheel[1])
+    stop("Ferris wheel", groups.groves[1])
+    stop("Trees", #PLAN)
+    for _, total in ipairs({9520, 9530}) do
+        if total <= #PLAN + 1 then stop("Save test", total - 1) end
+    end
+    table.sort(steps, function(left, right) return left.last < right.last end)
+end
+local function nextStep(index)
+    for number, step in ipairs(steps) do
+        if index <= step.last then return number end
+    end
+    return #steps + 1
+end
+
 if _G.SuzukaBuilder then
     local previous = _G.SuzukaBuilder
-    assert(previous.State ~= "building", "Pause the previous build before loading this version")
+    assert(not previous.Running and previous.State ~= "building", "Pause the previous build before loading this version")
     if previous.Unload then previous.Unload() else
         if previous.ClearPreview then previous.ClearPreview() end
         local gui = player:FindFirstChild("PlayerGui")
@@ -47,14 +78,16 @@ if _G.SuzukaBuilder then
 end
 
 local api = { Config = CONFIG, PlaceId = TARGET_PLACE_ID, Count = #PLAN, NextIndex = restoredCheckpoint and restoredCheckpoint.nextIndex or 1, Placed = {}, SentCount = 0, ReusedCount = 0, State = "ready", Phase = "ready" }
+if restoredCheckpoint and restoredCheckpoint.staged and #steps > 0 then api.Step = nextStep(api.NextIndex) end
 _G.SuzukaBuilder = api
 local preview, manifest, selected, origin, buildScale, appearance, pending, savedCamera
 local catalogCandidates, candidateIndex = {}, 0
 local roleSelected = {}
-local busy, paused, previewing = false, false, false
+local paused, previewing = false, false
 local streamCenter, streamTask
 local follower
 local statusLabel, catalogButton
+local updateControls
 local owners, uuidOwners = {}, {}
 local repairing = false
 local trackedCount
@@ -90,8 +123,7 @@ local function plainBlock(template)
     end
     return true
 end
-function api.Inspect()
-    assert(not busy and not previewing, "Wait for the preview or pause the build before inspecting")
+local function inspectCatalog()
     local endpoint = remote("RemoteFunctions", "GetCatalogManifest", "RemoteFunction")
     local done, ok, result = false, false, nil
     task.spawn(function()
@@ -145,8 +177,12 @@ function api.Inspect()
     status(string.format("%d parts. Catalog: %s.%s Appearance access: %s", #PLAN, selected.entry.name, roadInfo, plus and "yes" or "no"))
     return selected.entry.name, manifest
 end
+function api.Inspect()
+    assert(not api.Running and not previewing, "Wait for the preview or pause the build before inspecting")
+    return inspectCatalog()
+end
 function api.CycleCatalog()
-    assert(not busy and not previewing and api.NextIndex == 1 and not pending, "Choose a catalog block before starting the build")
+    assert(not api.Running and not previewing and api.NextIndex == 1 and not pending, "Choose a catalog block before starting the build")
     if #catalogCandidates == 0 then api.Inspect(); return end
     candidateIndex = candidateIndex % #catalogCandidates + 1
     selected = catalogCandidates[candidateIndex]
@@ -245,7 +281,7 @@ local function followTarget(request)
     request.characterDistance = (root.Position - request.cf.Position).Magnitude
 end
 function api.GetTarget(index)
-    assert(not busy and not previewing, "Pause the build or wait for preview generation")
+    assert(not api.Running and not previewing, "Pause the build or wait for preview generation")
     index = index or api.NextIndex
     assert(type(index) == "number" and index % 1 == 0 and PLAN[index], "Invalid track part index")
     if not selected then api.Inspect() end
@@ -281,7 +317,7 @@ function api.ViewMap()
     camera.Focus = center
 end
 function api.Preview()
-    assert(not busy and not previewing, "Wait for the preview or pause the build before previewing")
+    assert(not api.Running and not previewing, "Wait for the preview or pause the build before previewing")
     validate(CONFIG.Scale)
     api.ClearPreview()
     origin = origin or resolveOrigin()
@@ -493,7 +529,7 @@ local function queryServerCount()
     return result
 end
 function api.UseModeratorCount(existingCount)
-    assert(not busy and not previewing and not pending, "Pause and reconcile any pending placement before changing count mode")
+    assert(not api.Running and not previewing and not pending, "Pause and reconcile any pending placement before changing count mode")
     assert(api.ExpectedObjectCount == nil, "Choose count mode before the first build or after loading a checkpoint")
     assert(type(existingCount) == "number" and existingCount >= 0 and existingCount < math.huge and existingCount % 1 == 0, "Supply the known current object count; 1 means only the original grass plate")
     local folder = assert(workspace:FindFirstChild("EditableBuilds"), "Enable build tools first")
@@ -520,22 +556,24 @@ local function countReport(count, authoritative)
     return report
 end
 function api.VerifyServerCount()
-    assert(not busy and not previewing, "Pause the build before checking its server count")
+    assert(not api.Running and not previewing, "Pause the build before checking its server count")
     return countReport(queryServerCount(), true)
 end
 function api.VerifyObjectCount()
-    assert(not busy and not previewing, "Pause the build before checking its object count")
+    assert(not api.Running and not previewing, "Pause the build before checking its object count")
     return countReport(queryObjectCount())
 end
 function api.Pause()
+    if not api.Running then return end
     paused = true
     status("Pausing after the current placement resolves")
 end
-function api.Build()
+local function build(number)
+    local step = steps[number]
+    local stopAt = step and step.last or #PLAN
     assert(not ((_G.SepangBuilder and _G.SepangBuilder.State == "building") or (_G.SepangFlatBuilder and _G.SepangFlatBuilder.State == "building")), "Pause the Sepang builder before building Suzuka")
-    assert(not busy and not previewing, "Wait for the preview to finish; only one build can run")
-    if api.NextIndex > #PLAN then
-        local report = api.VerifyObjectCount()
+    if api.NextIndex > #PLAN and not step then
+        local report = countReport(queryObjectCount())
         assert(report.matches, "Object count changed after completion; run diagnose before saving")
         status("Build already complete; " .. (report.authoritative and "server count verified: " or "tracked total (owner verification required): ") .. report.objectCount)
         return
@@ -545,14 +583,13 @@ function api.Build()
     assert(folder, "EditableBuilds is missing; enable build tools")
     local gui = player:FindFirstChild("PlayerGui")
     assert(gui and gui:FindFirstChild("AdvanceBuildTools"), "Enable the game's build tools before building")
-    if not selected then api.Inspect() end
+    if not selected then inspectCatalog() end
     if appearance == true or (appearance == nil and CONFIG.ApplyAppearance) then assert(hasPlus(), "The game's color/material controls require Build Tools Plus. Use that access, or set ApplyAppearance=false for template appearance.") end
     validate(buildScale or CONFIG.Scale)
     local endpoint = remote("RemoteEvents", "PlacementSystem", "RemoteEvent")
     origin = origin or resolveOrigin()
     buildScale = buildScale or CONFIG.Scale
     if appearance == nil then appearance = CONFIG.ApplyAppearance end
-    paused = false
     if pending then
         local moved, object, reason = pcall(function()
             followTarget(pending)
@@ -567,8 +604,13 @@ function api.Build()
     -- Jakarta's save UI queries the server count, including objects streamed out locally.
     local currentCount = queryObjectCount()
     assert(not api.ExpectedObjectCount or currentCount == api.ExpectedObjectCount, "Object count changed since the previous pause; run diagnose before resuming")
+    if step then
+        assert(currentCount == api.NextIndex, string.format("Step %d needs %d objects (one grass plate + confirmed parts), found %d. Use a fresh test build or load the matching save.", number, api.NextIndex, currentCount))
+        api.Step = number
+        updateControls()
+    end
     api.ExpectedObjectCount = currentCount
-    local remainingCount = #PLAN - api.NextIndex + 1
+    local remainingCount = stopAt - api.NextIndex + 1
     if restoredCheckpoint then
         assert(currentCount >= api.NextIndex - 1, "Load your saved partial build before resuming this checkpoint")
     end
@@ -578,7 +620,7 @@ function api.Build()
         if not repairing then assert(currentCount + remainingCount <= CONFIG.SaveObjectLimit, string.format("%d existing + %d remaining exceeds the confirmed Jakarta save limit of %d", currentCount, remainingCount, CONFIG.SaveObjectLimit)) end
     end
     api.ClearPreview()
-    paused, busy, api.State = false, true, "building"
+    api.State = "building"
     -- Index confirmed/pre-existing objects once. New requests wait only on newly added
     -- children instead of repeatedly scanning thousands of unrelated objects.
     local buckets = {}
@@ -608,7 +650,7 @@ function api.Build()
     local connection, streamConnection
     local ok, reason = pcall(function()
         streamConnection = folder.ChildAdded:Connect(indexObject)
-        while api.NextIndex <= #PLAN and not paused do
+        while api.NextIndex <= stopAt and not paused do
             local index = api.NextIndex
             local request = makeRequest(index, origin, buildScale, appearance)
             api.LastRequest = request
@@ -675,19 +717,48 @@ function api.Build()
             objectCount = queryObjectCount()
         end
         assert(objectCount == api.ExpectedObjectCount, string.format("Object count mismatch: expected %d, got %d. Run diagnose before saving.", api.ExpectedObjectCount, objectCount))
+        assert(not step or objectCount == api.NextIndex, "Step count differs from one grass plate plus confirmed parts. Check the build before saving.")
     end)
     if connection then connection:Disconnect() end
     if streamConnection then streamConnection:Disconnect() end
     releaseFollower()
-    busy = false
     api.State = not ok and "unconfirmed" or (api.NextIndex > #PLAN and "complete" or "paused")
     api.Phase = api.State
     if not ok then error(reason, 0) end
     local countDetail = CONFIG.ObjectCountMode == "server" and (api.ServerCount .. " server objects verified") or (trackedCount .. " objects tracked; owner verification required")
+    if step then
+        if api.NextIndex > stopAt then
+            api.Step = number + 1
+            status(string.format("Step %d/%d done: %s. Save manually in a spare slot.%s", number, #steps, countDetail, number < #steps and " Continue only after success." or ""))
+        else
+            status(string.format("Paused at %d/%d parts; %s. Press Step %d to resume.", api.NextIndex - 1, stopAt, countDetail, number))
+        end
+        return
+    end
     status(api.State == "complete" and string.format("Complete: %d track parts; %s. Save through the owner's build-slot UI.", #PLAN, countDetail) or string.format("Paused at %d / %d; %s; Build / Resume continues", api.NextIndex - 1, #PLAN, countDetail))
 end
+local function startBuild(number)
+    assert(not api.Running and not previewing, "Wait for the current build or preview to stop")
+    assert(not api.Step or number, "Use the numbered step button to continue this test")
+    api.Running, paused = true, false
+    updateControls()
+    local ok, reason = pcall(build, number)
+    api.Running = false
+    updateControls()
+    if not ok then error(reason, 0) end
+end
+function api.Build()
+    return startBuild(nil)
+end
+function api.BuildStep()
+    assert(#steps > 0 and not repairing, "Steps require the full Suzuka plan outside repair mode")
+    local number = api.Step or nextStep(api.NextIndex)
+    assert(steps[number], "All steps complete. Save manually.")
+    return startBuild(number)
+end
 function api.Repair()
-    assert(not busy and not previewing, "Pause the build before repairing")
+    assert(not api.Running and not previewing, "Pause the build before repairing")
+    assert(not api.Step, "Repair is unavailable during a stepped build")
     assert(not pending, "Reconcile the pending placement before repairing; no uncertain request will be resent")
     -- A matching checkpoint supplies the original transform. Inspect every
     -- index again, including the prefix the old matcher incorrectly skipped.
@@ -707,11 +778,11 @@ screen.ResetOnSpawn = false
 screen.Parent = player:WaitForChild("PlayerGui")
 local panel = Instance.new("Frame")
 panel.Size = UDim2.fromOffset(330, 401)
-panel.Position = UDim2.new(0, 18, 0.5, -177)
+panel.Position = UDim2.new(0, 18, 0.5, -200)
 panel.BackgroundColor3 = Color3.fromRGB(24, 28, 35)
 panel.Parent = screen
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -24, 0, 40)
+title.Size = UDim2.new(1, -24, 0, 30)
 title.Position = UDim2.fromOffset(12, 4)
 title.BackgroundTransparency = 1
 title.Text = "SUZUKA BUILDER"
@@ -720,8 +791,8 @@ title.Font = Enum.Font.GothamBold
 title.TextSize = 18
 title.Parent = panel
 statusLabel = Instance.new("TextLabel")
-statusLabel.Size = UDim2.new(1, -24, 0, 74)
-statusLabel.Position = UDim2.fromOffset(12, 44)
+statusLabel.Size = UDim2.new(1, -24, 0, 64)
+statusLabel.Position = UDim2.fromOffset(12, 34)
 statusLabel.BackgroundTransparency = 1
 statusLabel.TextColor3 = Color3.fromRGB(195, 205, 215)
 statusLabel.Font = Enum.Font.Gotham
@@ -748,24 +819,48 @@ local function button(text, x, y, callback)
     end)
     return control
 end
-catalogButton = button("Choose block  >", 12, 122, api.CycleCatalog)
+catalogButton = button("Choose block  >", 12, 100, api.CycleCatalog)
 catalogButton.Size = UDim2.fromOffset(306, 32)
-button("Inspect catalog", 12, 166, api.Inspect)
-button("3D preview", 172, 166, api.Preview)
-button("Build / Resume", 12, 212, api.Build)
-button("Pause", 172, 212, api.Pause)
-button("View map", 12, 258, api.ViewMap)
-button("Back camera", 172, 258, api.RestoreCamera)
-button("Clear preview", 12, 304, api.ClearPreview)
-button("Hide panel", 172, 304, function() screen.Enabled = false end)
-button("Repair missing parts", 12, 350, api.Repair)
-button("Check server count", 172, 350, function()
+button("Inspect catalog", 12, 138, api.Inspect)
+button("3D preview", 172, 138, api.Preview)
+local stepButton = button("", 12, 182, api.BuildStep)
+stepButton.Size = UDim2.fromOffset(306, 38)
+stepButton.TextWrapped = true
+local buildButton = button("Build / Resume", 12, 226, api.Build)
+local pauseButton = button("Pause", 172, 226, api.Pause)
+button("View map", 12, 270, api.ViewMap)
+button("Back camera", 172, 270, api.RestoreCamera)
+button("Clear preview", 12, 314, api.ClearPreview)
+button("Hide panel", 172, 314, function() screen.Enabled = false end)
+local repairButton = button("Repair missing parts", 12, 358, api.Repair)
+local countButton = button("Check server count", 172, 358, function()
     local report = api.VerifyServerCount()
     status(string.format("Save UI objects: %d; expected: %s; %s", report.serverCount, tostring(report.expectedServerCount or "unknown"), report.matches and "count verified" or "run diagnose"))
 end)
+updateControls = function()
+    stepButton.Visible = #steps > 0 and not repairing
+    if not stepButton.Visible then return end
+    local staged = api.Step ~= nil
+    local number = api.Step or nextStep(api.NextIndex)
+    local step = steps[number]
+    local previousEnd = number > 1 and steps[number - 1].last or 0
+    local atStop = staged and previousEnd > 0 and api.NextIndex == previousEnd + 1
+    local recheck = step and api.NextIndex > step.last
+    local prefix = recheck and "Recheck " or (atStop and "If saved: " or (api.NextIndex > previousEnd + 1 and "Resume " or ""))
+    stepButton.Text = step and string.format("%sStep %d/%d: %s  |  %d", prefix, number, #steps, step.name, step.last + 1) or "All parts placed - save manually"
+    stepButton.Active = step ~= nil and not api.Running
+    stepButton.AutoButtonColor = stepButton.Active
+    stepButton.BackgroundColor3 = atStop and Color3.fromRGB(135, 82, 16) or Color3.fromRGB(12, 105, 92)
+    buildButton.Text = api.NextIndex > 1 and "Resume all" or "Build all"
+    buildButton.Visible, repairButton.Visible = not staged, not staged
+    local left, width = staged and 12 or 172, staged and 306 or 146
+    pauseButton.Position, pauseButton.Size = UDim2.fromOffset(left, 226), UDim2.fromOffset(width, 38)
+    countButton.Position, countButton.Size = UDim2.fromOffset(left, 358), UDim2.fromOffset(width, 38)
+end
+updateControls()
 function api.Show() screen.Enabled = true end
 function api.Unload()
-    assert(not busy and not previewing, "Pause the build or wait for preview generation before unloading")
+    assert(not api.Running and not previewing, "Pause the build or wait for preview generation before unloading")
     api.ClearPreview()
     api.RestoreCamera()
     releaseFollower()
@@ -773,7 +868,9 @@ function api.Unload()
     _G.SuzukaBuilder = nil
 end
 if restoredCheckpoint then
-    status(string.format("Checkpoint loaded: %d confirmed; next part %d. Load the saved build, inspect, then Resume.", api.NextIndex - 1, api.NextIndex))
+    status(string.format("Checkpoint: %d parts. Load the matching saved build, inspect, then %s.", api.NextIndex - 1, api.Step and "use the step button" or "resume"))
+elseif #steps > 0 then
+    status("Inspect and preview first. For manual save tests, start Step 1 with one grass plate. Build all skips the stops.")
 else
     status(string.format("Jakarta Suzuka: %d / %d objects. Inspect, preview, then Build. Lowest surfaces clear the grass; elevation and low kerbs are retained.", #PLAN, CONFIG.MaxObjects))
 end

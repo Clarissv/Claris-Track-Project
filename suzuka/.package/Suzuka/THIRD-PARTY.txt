@@ -3,7 +3,16 @@ https://github.com/TUMFTM/racetrack-database
 Suzuka.csv is LGPLv3; the license is included as source/LICENSE.
 Database snapshot supplied by the existing local project.
 
-Road elevations, kerb/runoff traces and ground: user-supplied
+Full circuit: adapted from "suzuka circuit" by amogusstrikesback2.
+https://sketchfab.com/3d-models/suzuka-circuit-1fd9788a3690435dbee84bc0fcbf132f
+https://sketchfab.com/amogusstrikesback2
+Licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
+SHA256 83b511cd06f56ca61f4efdb8aa80b5008ee48c09d2d09c2225c4c5f00d2f419e.
+The adaptation registers the CSV to the GLB pavement, fits slopes to sampled
+heights, traces kerbs and gravel, and rebuilds the terrain and landmark
+exteriors as simplified, recolored blocks. No year is given in the GLB metadata.
+
+Legacy 2001 reference (kept for low-spawn and earlier releases): user-supplied
 suzukibananini.glb, named Suzuka 2001.
 SHA256 84bc891c1cd5a895131031d037629ecdb16aef980a1b311f6043db6ecab88a19.
 The model's node transforms are applied, including its Z-up conversion.

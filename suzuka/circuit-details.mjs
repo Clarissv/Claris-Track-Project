@@ -109,15 +109,24 @@ function brakeBoards(plan,frame){
     for(const meters of [150,100,50]){
       const station=centerline[turn][5]-scale*meters;
       const index=centerline.findIndex(point=>point[5]>=station);
-      const span=meta.barrierSpans.find(item=>item.side===side&&item.start<=index&&item.end>=index);
-      const wall=parts[span.index],before=centerline[index-1],after=centerline[index+1];
+      const before=centerline[index-1],after=centerline[index+1];
       const right=unit([before[2]-after[2],0,after[0]-before[0]]);
-      const {back}=boxBasis(wall),delta=sub(centerline[index].slice(0,3),wall.slice(0,3));
       const forward=[right[2],0,-right[0]];
-      const distance=(dot(delta,forward)+station-centerline[index][5])/dot(back,forward);
-      if(Math.abs(distance)>wall[5]/2-.3)throw Error(`${corner}: ${meters} board misses the wall`);
-      const base=add(wall.slice(0,3),mul(back,distance));
-      base[1]=topHeight(wall,base[0],base[2]);
+      const target=add(centerline[index].slice(0,3),mul(forward,station-centerline[index][5]));
+      let match;
+      for(const span of meta.barrierSpans){
+        const gap=Math.max(0,span.start-index,index-span.end);
+        if(span.side!==side||gap>32)continue;
+        const wall=parts[span.index],{back,up}=boxBasis(wall),alignment=dot(back,forward);
+        if(Math.abs(alignment)<.01)continue;
+        const top=add(wall.slice(0,3),mul(up,wall[4]/2));
+        const distance=dot(sub(target,top),forward)/alignment;
+        if(Math.abs(distance)>wall[5]/2-.3)continue;
+        const base=add(top,mul(back,distance)),score=gap+Math.hypot(...sub(base,target));
+        if(!match||score<match.score)match={base,span,score};
+      }
+      if(!match)throw Error(`${corner}: ${meters} board misses the wall`);
+      const {base,span}=match;
       const sign=frame('brakeBoards',base,right);
       const width=meters===50?8:11.5;
       const post=sign.box(0,1.4,0,.6,3.2,.6,'steel');
@@ -131,9 +140,9 @@ function brakeBoards(plan,frame){
 }
 
 function observationWheel(frame,ground){
-  const base=[1555,ground(1555,414)+5,414],right=unit([-.48,0,.88]);
+  const base=[1599,ground(1599,383)+5,383],right=unit([-.48,0,.88]);
   const {box,beam,point}=frame('wheel',base,right);
-  const radius=79,height=98,sections=32;
+  const radius=68,height=85,sections=32;
   const radial=(angle,distance)=>[Math.cos(angle)*distance,height+Math.sin(angle)*distance];
   box(0,-4,0,130,8,48,'steel');
   box(0,.6,0,131,1.2,49,'porcelain');

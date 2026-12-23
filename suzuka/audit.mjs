@@ -7,6 +7,7 @@ import {intersectsDomain} from './lib/domain.mjs';
 import {verifyRunoff} from './audit-runoff.mjs';
 import {verifyPitBase} from './pit-base.mjs';
 import {verifyBuildings} from './audit-buildings.mjs';
+import {verifyBarrierSupport} from './barrier-support.mjs';
 import {verifyDetails} from './audit-details.mjs';
 import {checkBudget} from './budget.mjs';
 const here=new URL(process.env.SUZUKA_LOW_SPAWN==='1'?'./low-spawn/':'./',import.meta.url),plan=JSON.parse(fs.readFileSync(new URL('suzuka-plan.json',here))),{parts,meta,centerline}=plan;
@@ -15,7 +16,7 @@ const road=new Set([...meta.groups.asphalt,...meta.groups.pitLane]),hits=(x,z,y)
 let missing=0,maxRoadError=0,maxObstacleRise=0,samples=0,worst=null;
 for(let i=0;i<centerline.length-1;i++)for(const d of [-centerline[i][4]+2,0,centerline[i][3]-2]){const p=centerline[i],a=centerline[(i+centerline.length-2)%(centerline.length-1)],b=centerline[(i+1)%(centerline.length-1)],dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz),x=p[0]+dz/l*d,z=p[2]-dx/l*d,y=p[1]-(p[6]*(x-p[0])+p[8]*(z-p[2]))/p[7],found=hits(x,z,y),roads=found.filter(h=>road.has(h.index));samples++;if(!roads.length){missing++;if(!worst)worst={i,d,x,z,y};continue;}const nearest=roads.reduce((a,b)=>Math.abs(a.height-y)<Math.abs(b.height-y)?a:b),error=Math.abs(nearest.height-y);maxRoadError=Math.max(maxRoadError,error);const rise=Math.max(...found.map(h=>h.height))-nearest.height;if(rise>maxObstacleRise){maxObstacleRise=rise;worst={i,d,x,z,y,near:nearest,rise};}}
 const report={samples,missing,maxRoadErrorStuds:maxRoadError,maxObstacleRiseStuds:maxObstacleRise,worst,bridgeClearanceStuds:meta.bridge.minimumClearanceStuds,roadJoins:auditJoins(plan,meta.roadSegments,true),pitJoins:auditJoins(plan,meta.pitSegments,false)};
-const sourceHeights=JSON.parse(fs.readFileSync(new URL('source/elevation-reference.json',here))),errors=sourceHeights.records.map(r=>centerline[r.index][1]-meta.groundLift-r.height);
+const sourceHeights=JSON.parse(fs.readFileSync(new URL(meta.heightProfile?'source/elevation-reference.json':'source/circuit/elevation-reference.json',here))),errors=sourceHeights.records.map(r=>centerline[r.index][1]-meta.groundLift-r.height);
 const landmarks=[['afterSnake',400],['degnerApproach',440],['degner',490],['hairpin',579],['200R',712],['spoon',790],['130R',1017],['chicane',1103],['pitEntry',1117]];
 report.elevation={source:sourceHeights.method,samples:errors.length,maxAbsoluteErrorStuds:Math.max(...errors.map(Math.abs)),rmsErrorStuds:Math.sqrt(errors.reduce((sum,v)=>sum+v*v,0)/errors.length),landmarks:landmarks.map(([name,row])=>({name,row,sourceHeightStuds:sourceHeights.records[row*8].height,builtHeightStuds:centerline[row*8][1]-meta.groundLift,errorStuds:errors[row*8]}))};
 assert.ok(report.elevation.maxAbsoluteErrorStuds<6.5,'Road elevations drift from the GLB');assert.ok(report.elevation.rmsErrorStuds<1.5,'The GLB elevation profile is distorted');
@@ -38,7 +39,7 @@ for(const [name,runs] of [['kerbs',meta.kerbRuns],['barriers',meta.barrierRuns]]
     for(let i=0;i<samples.length;i++){const [x,,z]=samples[i];if(name==='kerbs'&&opening(x,z))continue;checked++;const found=(cells.get(`${Math.floor(x/cell)}:${Math.floor(z/cell)}`)??[]).some(index=>ids.has(index)&&inFootprint(parts[index],[x,z]));if(!found){uncovered++;firstMissing??={i,x,z,run:run.start};}}
   }continuity[name]={checked,uncovered,brokenJoins,firstMissing};}
 report.continuity=continuity;fs.writeFileSync(new URL('driving-audit.json',here),JSON.stringify(report,null,2));console.log(JSON.stringify({continuity}));
-const kerbReference=JSON.parse(fs.readFileSync(new URL('source/kerb-reference.json',import.meta.url))),kerbTrace=new Map(kerbReference.records.map(r=>[`${r.side}:${r.index}`,r.kerb]));let kerbChecked=0,unsupportedKerbs=0;
+const kerbReference=JSON.parse(fs.readFileSync(new URL(meta.heightProfile?'source/kerb-reference.json':'source/circuit/kerb-reference.json',import.meta.url))),kerbTrace=new Map(kerbReference.records.map(r=>[`${r.side}:${r.index}`,r.kerb]));let kerbChecked=0,unsupportedKerbs=0;
 for(const run of meta.kerbRuns)for(let i=run.start;i<=run.end;i++){kerbChecked++;let supported=false;for(let j=i-8;j<=i+8;j++)if(kerbTrace.get(`${run.side}:${j}`)&&Math.abs(centerline[i][5]-centerline[Math.max(0,Math.min(centerline.length-1,j))][5])<=15){supported=true;break;}if(!supported)unsupportedKerbs++;}
 let requiredKerbChecks=0,missingReferenceKerbs=0;const kerbIds=new Set(meta.groups.curbs),pitFootprints=meta.groups.pitLane.map(i=>parts[i]);
 for(const r of kerbReference.records.filter(r=>r.kerb)){const i=r.index,p=centerline[i],a=centerline[Math.max(0,i-1)],b=centerline[Math.min(centerline.length-1,i+1)],dx=b[0]-a[0],dz=b[2]-a[2],length=Math.hypot(dx,dz),x=p[0]+r.side*23.6*dz/length,z=p[2]-r.side*23.6*dx/length;if(pitFootprints.some(part=>inFootprint(part,[x,z])))continue;requiredKerbChecks++;if(!(cells.get(`${Math.floor(x/cell)}:${Math.floor(z/cell)}`)??[]).some(index=>kerbIds.has(index)&&inFootprint(parts[index],[x,z])))missingReferenceKerbs++;}
@@ -74,6 +75,7 @@ checkBudget(plan);
 assert.equal(meta.partCount,parts.length);
 assert.equal(meta.terrain.totalWithExistingGrass,parts.length+1);
 if(!meta.heightProfile){
+  report.barrierSupport=verifyBarrierSupport(plan);
   report.buildings=verifyBuildings(plan);
   report.circuitDetails=verifyDetails(plan);
   assert.deepEqual(report.buildings,meta.buildingAudit);

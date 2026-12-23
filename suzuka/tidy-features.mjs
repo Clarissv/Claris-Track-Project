@@ -1,6 +1,6 @@
 import {adaptiveSegments,boxBasis} from './lib/geometry.mjs';
 import {fittedSlab} from './lib/road-geometry.mjs';
-import {add,mul,unit,sub} from './lib/track-geometry.mjs';
+import {add,mul,unit,sub,KDTree} from './lib/track-geometry.mjs';
 import {finishPoints} from './lib/reference.mjs';
 import {inFootprint} from './lib/surface-audit.mjs';
 import {tidyBarrierLine} from './tidy-barriers.mjs';
@@ -31,21 +31,27 @@ export function createKerbs(points,ranges,push,pitParts=[]){
   }
   return {spans,runs};
 }
-export function apronZones(points,reference){
+export function apronZones(points,reference,fitEnds=false){
   const zones=[];
   for(const side of [-1,1]){
     const records=reference.records.filter(r=>r.side===side).map(r=>{let band=r.band&&{...r.band};if(band){const a=points[Math.max(0,r.index-16)],b=points[Math.min(points.length-1,r.index+16)],turn=Math.atan2(a.right[0]*b.right[2]-a.right[2]*b.right[0],a.right[0]*b.right[0]+a.right[2]*b.right[2]),radius=Math.hypot(b.pos[0]-a.pos[0],b.pos[2]-a.pos[2])/Math.max(1e-7,Math.abs(turn));if((turn>0?-1:1)===side){band.outer=Math.min(band.outer,radius*.65);if(band.outer-band.inner<8)band=null;}}return {...r,band};});
     for(let i=0;i<records.length;){if(records[i].band){i++;continue;}const a=i;while(i<records.length&&!records[i].band)i++;if(a===0||i===records.length||points[records[i].index].s-points[records[a-1].index].s>85)continue;for(let j=a;j<i;j++){const t=(j-a+1)/(i-a+1),left=records[a-1].band,right=records[i].band;records[j].band={inner:left.inner*(1-t)+right.inner*t,outer:left.outer*(1-t)+right.outer*t};}}
     for(let i=0;i<records.length;){if(!records[i].band){i++;continue;}const a=i;while(i<records.length&&records[i].band)i++;const list=records.slice(a,i),start=list[0].index,end=list.at(-1).index,hairpinOuter=side===-1&&start>=575*8&&end<=600*8;if(points[end].s-points[start].s<(hairpinOuter?48:180))continue;
       const profile=list.map((r,j)=>{let inner=0,outer=0,w=0;for(let k=Math.max(0,j-7);k<=Math.min(list.length-1,j+7);k++){const weight=Math.exp(-.5*((k-j)/2.5)**2);inner+=list[k].band.inner*weight;outer+=list[k].band.outer*weight;w+=weight;}return {index:r.index,inner:Math.max(25.25,inner/w),outer:outer/w};});
-      zones.push({start,end,side,width:Math.max(...profile.map(p=>p.outer-p.inner)),profile,color:8,source:'GRVL01',...(hairpinOuter?{endTaperStuds:8}:{})});
+      const zone={start,end,side,width:Math.max(...profile.map(p=>p.outer-p.inner)),profile,color:8,source:reference.method};
+      if(fitEnds&&start>=16&&end+16<points.length){
+        zone.start-=16;
+        zone.end+=16;
+        zone.endTaperStuds=24;
+      }else if(hairpinOuter)zone.endTaperStuds=8;
+      zones.push(zone);
     }
   }
   zones.push({start:1080*8,end:1141*8,side:-1,width:35,color:5});return zones;
 }
 function apronProfile(zone,index,points){
   if(!zone.profile){const t=(points[index].s-points[zone.start].s)/(points[zone.end].s-points[zone.start].s),width=Math.max(3,zone.width*Math.min(1,t*6,(1-t)*6));return {inner:25.25,outer:25.25+width};}
-  const k=Math.min(zone.profile.length-2,Math.max(0,Math.floor((index-zone.start)/8))),a=zone.profile[k],b=zone.profile[k+1],t=(index-a.index)/(b.index-a.index),inner=a.inner+(b.inner-a.inner)*t,outer=a.outer+(b.outer-a.outer)*t,taper=zone.endTaperStuds??30,fade=Math.min(1,(points[index].s-points[zone.start].s)/taper,(points[zone.end].s-points[index].s)/taper);return {inner,outer:inner+Math.max(2,(outer-inner)*fade)};
+  const k=Math.min(zone.profile.length-2,Math.max(0,Math.floor((index-zone.profile[0].index)/8))),a=zone.profile[k],b=zone.profile[k+1],t=Math.max(0,Math.min(1,(index-a.index)/(b.index-a.index))),inner=a.inner+(b.inner-a.inner)*t,outer=a.outer+(b.outer-a.outer)*t,taper=zone.endTaperStuds??30,fade=Math.min(1,(points[index].s-points[zone.start].s)/taper,(points[zone.end].s-points[index].s)/taper);return {inner,outer:inner+Math.max(2,(outer-inner)*fade)};
 }
 export function createAprons(points,zones,push,compact=false){const spans=[],runs=[];
   for(const zone of zones){const {start,end,side}=zone,line=points.slice(start,end+1).map((p,k)=>{const {inner,outer}=apronProfile(zone,start+k,points),width=outer-inner;return {...p,pos:offset(p,side*(inner+width/2)),wr:width/2,wl:width/2,width};}),ids=[];
@@ -55,10 +61,32 @@ export function createAprons(points,zones,push,compact=false){const spans=[],run
     for(const [a,b] of segments){const p=fittedSlab(line,a,b,{thickness:.3,color:zone.color,lift:-.018,guard:.15});p[5]+=.6;const index=push(zone.color===8?'gravel':'runoff',p);ids.push(index);spans.push({index,side,start:start+a,end:start+b});}runs.push({...zone,indices:ids});
   }return {spans,runs};
 }
-export function barrierOffsets(points,zones){const fields={};
+export function separateBackstretch(points,fields){
+  const start=616*8,end=755*8,lower=800*8;
+  const opposite=new KDTree(points.slice(lower,990*8).map((point,index)=>{
+    const [east,,north]=offset(point,fields[1][lower+index]);
+    return [east,north];
+  }));
+  const limits=[];
+  for(let index=start;index<=end;index++){
+    const [east,,north]=points[index].pos;
+    const available=Math.sqrt(opposite.nearest([east,north]).distance)-16;
+    limits.push(Math.min(fields[1][index],available));
+  }
+  for(let index=1;index<limits.length;index++)limits[index]=Math.min(limits[index],limits[index-1]+.65);
+  for(let index=limits.length-2;index>=0;index--)limits[index]=Math.min(limits[index],limits[index+1]+.65);
+  for(let index=8;index<limits.length-8;index++){
+    const mean=limits.slice(index-8,index+9).reduce((sum,value)=>sum+value,0)/17;
+    fields[1][start+index]=Math.max(35,mean);
+  }
+}
+export function barrierOffsets(points,zones,fitEnds=false){const fields={};
   for(const side of [-1,1])fields[side]=points.map((p,i)=>{let width=0;for(const z of zones)if(z.side===side&&i>=z.start&&i<=z.end)width=Math.max(width,apronProfile(z,i,points).outer-22+16);const a=points[Math.max(0,i-24)].pos,b=points[Math.min(points.length-1,i+24)].pos,dx=b[0]-a[0],dz=b[2]-a[2],ds=Math.hypot(dx,dz),r1=points[Math.max(0,i-24)].right,r2=points[Math.min(points.length-1,i+24)].right,turn=Math.atan2(r1[0]*r2[2]-r1[2]*r2[0],r1[0]*r2[0]+r1[2]*r2[2]),radius=Math.abs(turn)>1e-4?ds/Math.abs(turn):1e6,inside=(turn>0?-1:1)===side;return Math.min(22+Math.max(18,width+12),inside?Math.max(30,radius*.65):1e6);});
-  // Smooth offsets over arc distance so runoff transitions cannot kink a wall.
-  for(const side of [-1,1]){const raw=fields[side],n=raw.length-1;fields[side]=raw.map((_,i)=>{let sum=0,w=0;for(let j=-40;j<=40;j++){const k=(i+j+n)%n,weight=Math.exp(-.5*(j/14)**2);sum+=raw[k]*weight;w+=weight;}return Math.max(raw[i],sum/w);});fields[side][n]=fields[side][0];}
+  if(fitEnds)for(const raw of Object.values(fields)){
+    for(let index=1;index<raw.length;index++)raw[index]=Math.max(raw[index],raw[index-1]-.75);
+    for(let index=raw.length-2;index>=0;index--)raw[index]=Math.max(raw[index],raw[index+1]-.75);
+  }
+  for(const side of [-1,1]){const raw=fields[side],n=raw.length-1;fields[side]=raw.map((_,i)=>{let sum=0,w=0;for(let j=-40;j<=40;j++){const k=(i+j+n)%n,weight=Math.exp(-.5*(j/14)**2);sum+=raw[k]*weight;w+=weight;}return fitEnds?sum/w:Math.max(raw[i],sum/w);});fields[side][n]=fields[side][0];}
   return fields;
 }
 export function createBarriers(points,fields,pitMeta,push,pit,maxLength=100,compact=false){const spans=[],runs=[];

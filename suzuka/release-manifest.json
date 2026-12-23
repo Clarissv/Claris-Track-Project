@@ -1,33 +1,33 @@
 {
   "format": "suzuka-github-release-v1",
-  "version": "5d1266d78581157ba79a",
-  "partCount": 10164,
-  "totalWithExistingGrass": 10165,
+  "version": "4af348d009d75348aafe",
+  "partCount": 9387,
+  "totalWithExistingGrass": 9388,
   "files": [
     {
-      "path": "releases/5d1266d78581157ba79a/suzuka-builder.lua",
-      "bytes": 53472,
-      "sha256": "7a9a50e7139ec160b1ef15404b9cbdb8d810dfedfc8485ef7c484a0b139167d9"
+      "path": "releases/4af348d009d75348aafe/suzuka-builder.lua",
+      "bytes": 58264,
+      "sha256": "edb381d14abd4aa55ebc63529bdb07b855dfba279a78f42f1b2a583785da929f"
     },
     {
-      "path": "releases/5d1266d78581157ba79a/runtime-plan.json",
-      "bytes": 3872947,
-      "sha256": "e12ca492fe9366947679afedc8a369ceaccbd236aca7fe1f3d33ad4449fc8025"
+      "path": "releases/4af348d009d75348aafe/runtime-plan.json",
+      "bytes": 3778847,
+      "sha256": "3dce74e58caef6ab4b9b34eb66c8f5a91dd78348d1407517fdc33c46714e06f4"
     },
     {
-      "path": "releases/5d1266d78581157ba79a/suzuka-checkpoint.lua",
-      "bytes": 4022,
-      "sha256": "91a1e6c1ae1da79fd5a53e9bac2a7d5924fa683c72d53e0db650c31c6494106f"
+      "path": "releases/4af348d009d75348aafe/suzuka-checkpoint.lua",
+      "bytes": 4181,
+      "sha256": "36675977717f85b07e8785dd89fcc428e594937bddc7de2a0dd124d5cf6011b2"
     },
     {
-      "path": "releases/5d1266d78581157ba79a/suzuka-diagnose.lua",
+      "path": "releases/4af348d009d75348aafe/suzuka-diagnose.lua",
       "bytes": 5466,
       "sha256": "4148cb06cc6cff5dd3b564aca1cce5fb209983876f6413b6348774423fd6c688"
     },
     {
-      "path": "releases/5d1266d78581157ba79a/loader.lua",
+      "path": "releases/4af348d009d75348aafe/loader.lua",
       "bytes": 1716,
-      "sha256": "8844be8c0208447251ebaf3edd100b95d616bf6a7414a1cdc37f831318eddf19"
+      "sha256": "c02aad2ea5cfa6a66bf79a7bf43494ec6fdff84798298faa1a1a2c627bb35e08"
     }
   ]
 }

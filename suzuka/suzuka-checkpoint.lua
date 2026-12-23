@@ -1,7 +1,8 @@
 -- Export progress before leaving a suspended build. Does not place/delete/save game objects.
 local dataPath, inlineJson, checkpointPath = ...
 local api = assert(_G.SuzukaBuilder, "Keep the existing Suzuka builder loaded")
-assert(api.State ~= "building", "Pause and wait for the build to stop before exporting a checkpoint")
+assert(not api.Running and api.State ~= "building", "Pause and wait for the build to stop before exporting a checkpoint")
+assert(not api.Step or api.State ~= "unconfirmed", "Recheck the current step before exporting a checkpoint")
 assert(game.PlaceId == 14005966837 and api.PlaceId == game.PlaceId, "Suzuka: export this checkpoint from the Jakarta builder")
 local request = assert(api.RequestDiagnostics(), "No captured placement transform")
 assert(type(writefile) == "function", "The executor needs writefile to export the checkpoint")
@@ -37,6 +38,7 @@ for row=1,3 do for k=1,3 do transform[row]=transform[row]-transform[3+(row-1)*3+
 local checksum = 0
 for _, part in ipairs(plan.parts) do for _, n in ipairs(part) do checksum = (checksum * 65599 + math.floor(n * 10000 + 0.5)) % 2147483647 end end
 local saved = { format = "suzuka-checkpoint-v2", placeId = game.PlaceId, saveObjectLimit = api.Config.SaveObjectLimit, count = api.Count, nextIndex = api.NextIndex,
+    staged = api.Step ~= nil,
     checksum = string.format("%.0f", checksum), origin = transform, scale = scale,
     catalogName = request.baseCatalogName or request.name,
     applyAppearance = request.applyAppearance == true, catalogRoles = {}, nonCollidingPartIndices = {} }

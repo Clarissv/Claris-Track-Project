@@ -1,119 +1,87 @@
-# Suzuka 2001 — Race circuit and paddock
+# Suzuka Circuit — Race circuit and paddock
 
-**10,164 placed parts; 10,165 including the original grass plate.** This leaves
-9,835 objects under the 20,000-object project budget on an otherwise empty build.
-The budget is a local guard, not a guarantee of the server's save capacity.
-Use a fresh slot: the new geometry does not match checkpoints from the previous build.
+**9,387 placed parts; 9,388 including the original grass plate.** That is 777
+fewer objects than the previous full build. The 20,000-object project budget
+is not a guarantee of Jakarta's save capacity.
 
-The main and pit straights each use four asphalt slabs, down from 48 and 23.
-The pit apron uses the same four grades. Shorter slabs still follow the bends.
-The asphalt, pit lane, edge markings and kerbs match release `215ffbe605e6c2b10445`.
-The track, terrain and barriers now use 7,405 parts. The design saves 1,199 parts
-by fitting gravel and barriers independently of the asphalt, using longer grass
-slabs on the straights and dropping fully covered recovery pieces.
+This build uses the supplied `GLB NEW/suzuka_circuit.glb`, not the previous
+2001 model. The newer file does not identify a year. The route follows its
+road mesh, with new height, kerb and gravel references. The 44-stud racing
+surface and 16-stud pit straight each use four slabs on the main straight;
+curves use short sections where needed. Each pit entry/exit tapers from 21
+studs. The underpass retains **14.18 studs** of conservative clearance.
 
-| Surface | Previous | Current |
-|---|---:|---:|
-| Gravel | 1,730 | 1,137 |
-| Green runoff | 137 | 88 |
-| Barriers | 1,193 | 797 |
-| Terrain, grass and pit base | 2,437 | 2,276 |
+At **200R**, the upper tricolor barrier sits on a solid grass bank separated
+from the lower backstretch. Existing recovery pieces were extended downward
+rather than stacking grass on top. The audit sampled all 796 barriers and
+found no unsupported bottoms. It also confirmed no overlap between the upper
+bank and the lower road or barriers in the affected area.
 
-Buildings use 1,697 parts and the new landmarks and markings use 1,062:
-
-- A row of 24 open pit garages, race control with a podium and tower, and a service hall.
-- A covered, two-tier main grandstand with SUZUKA lettering, plus nine smaller stands.
-- A start gantry with 19.42 studs of clearance, a chequered line, a staggered 24-car grid and 12 pit boxes. All pavement markings are non-colliding.
-- 150, 100 and 50 metre boards at the first corner, Degner, Hairpin, Spoon, 130R and the chicane. Distances follow the generated centreline to the chosen turn-in points.
-- A static 16-cabin Ferris wheel and 242 two-part trees set back from the barriers.
-
-The exteriors use recolored concrete blocks. The garage openings allow at least
-20 studs of width, 11.5 of height and 36 of depth. There are no lights or
-interior fittings. Add those manually after the builder finishes.
-
-[Starting grid](build-starting-grid.png) · [Braking boards](build-braking-zone.png) ·
-[Ferris wheel](build-wheel.png) · [Spoon bend](build-spoon-bend.png) ·
-[Paddock](build-paddock.png) · [Garages](build-pit-buildings.png) ·
-[Race control](build-race-control.png) · [Main grandstand](build-grandstand.png)
-
-For a smaller climb from spawn to the spectator side opposite the pit, use
-the [lower version with a spawn exit ramp](low-spawn/README.md). That separate
-variant does not include these buildings.
-
-This Jakarta builder uses the supplied Suzuka 2001 GLB, with the database CSV
-aligned to its road surface. It includes a
-44-stud racing surface, a 16-stud pit lane, 21-stud pit entry/exit, low red/white kerbs, gravel,
-continuous barriers, an 80-stud-wide pit building base connected to the pit lane,
-grass abutments beneath the upper deck and a tiled foundation.
+The build includes 24 open garage bays, race control, a service hall, a covered
+main grandstand and nine smaller stands, a start gantry, grid and pit boxes,
+braking boards, a 16-cabin Ferris wheel and 239 trees. The stands and buildings
+use recolored concrete and have no interior detailing or lights. Leave those
+for manual editing after a successful full save.
 
 [Interactive preview](suzuka-3d-viewer.html) · [Overview](build-3d.png) ·
-[Crossover](build-crossover.png) · [Pit entry](build-pit-entry.png) ·
-[Pit approach curve](build-pit-approach.png) ·
-[Pit complex](build-pit-base.png) · [Base/lane join](build-pit-base-join.png) ·
-[Snake](build-snake.png) · [Degner](build-degner.png) ·
-[200R](build-200r.png) · [130R](build-130r.png) · [Chicane](build-chicane.png) ·
-[First corner](build-first-corner.png) · [Hairpin](build-hairpin.png) · [Spoon](build-spoon.png)
+[200R bank](build-200r-bank.png) · [View from the backstretch](build-backstretch.png) ·
+[Crossover](build-crossover.png) · [Pit buildings](build-pit-buildings.png) ·
+[Main grandstand](build-grandstand.png) · [Ferris wheel](build-wheel.png)
 
-[Road/grass/sand join](build-runoff-sand-after.png) ·
-[Upper-deck grass join](build-runoff-crossover-after.png)
+## Manual save test
 
-The asphalt fits the GLB's road heights to connected planes. Straights share
-longer planes; full-width joins and bounded pitch changes keep the slabs connected.
-The clean CSV route avoids
-snapping onto pit and service branches. The main chicane follows the GLB's two
-bends, rounded for the 44-stud road. This remains a block adaptation of the
-supplied 2001 model.
+Use a **fresh test build** with only the original grass plate. Keep your current
+build and any known-good saves untouched. The new geometry does not match old
+checkpoints and is not a patch that can be pasted onto the old layout.
 
-The pit entry starts after the chicane at the last curve and follows the yellow
-line in `fix/pit-entry-single-curve.png` with one continuous curve into the pit
-straight. The entry and exit are 21 studs wide. A 40-stud taper joins each end
-to the 16-stud pit straight. The entry heading changes in one direction, with
-matching tangents at the joins. The road's inner edge marking stops where the
-pit crosses it. The pit merges after the garages.
+1. Open the builder, inspect the catalog and preview. Press **Step 1**, not **Build all**.
+2. At each verified stop, save manually through the game's build-slot UI to a
+   spare slot. Keep the last known-good slot. A changed slot timestamp alone
+   does not prove the build saved.
+3. Press the next step only after a successful save. Stop at the first failure
+   and note the step, verified object count and exact save error. The builder
+   never saves or reloads a slot automatically.
 
-The concrete building base joins the building-side edge of the pit straight
-directly, with no grass gap. It is 80 studs wide and approximately 1,211 studs
-long. Its surface is level across its width and follows the pit straight's
-longitudinal grade, which drops about 42 studs. Connected slabs keep the base
-within 0.03 stud of the lane and their joins below 0.004 stud. The grass beneath
-the building area is lowered, with solid grass support underneath and short
-grass ramps at both ends. The closest overhang stops 9 studs short of the lane.
+| Step | Added feature | Total including grass plate |
+|---|---|---:|
+| 1 | Roads, edge markings and kerbs | 3,167 |
+| 2 | Gravel and green runoff | 4,213 |
+| 3 | Walls, bridge, grass terrain and pit base | 6,635 |
+| 4 | Pit buildings | 7,005 |
+| 5 | Grandstands | 8,332 |
+| 6 | Grid, pit boxes and gantry | 8,515 |
+| 7 | Braking boards | 8,749 |
+| 8 | Ferris wheel | 8,910 |
+| 9 | Trees | 9,388 |
 
-Kerb extents follow the screenshots in `curbs/` and the full GLB kerb ribbons,
-including the longer Spoon and S-curve strips. Source pavement identifies which
-side each ribbon belongs to; the old pit approach kerbs are omitted. Only small
-sampling holes are joined. There are 826 kerb pieces.
-Gravel boundaries use the GLB's GRVL01 material, including the two restored Snake
-patches, the outside of the hairpin, Degner and 130R, and the long 200R area.
-The hairpin's short outer patch is retained with a shorter end taper; it was
-previously discarded by the minimum patch length. Green runoff and terrain
-stay below the sand. The 797 barrier pieces have connected joins.
+The build ends below the prior 9,520/9,530 diagnostic counts. No filler objects
+were added to reach them. The older save failure remains unverified in-game;
+completing a step confirms placement and count, not persistence.
 
-The supported crossover retains **14.78 studs of conservative clearance**,
-including the underside of its one-stud concrete deck. The GLB height fit restores
-the elevated section after Snake and the downhill run to Degner. At the checked
-landmarks, after Snake differs from the GLB by 0.07 stud and the chicane by 0.78
-stud. Across all 9,288 samples, RMS height error is 1.15 studs and maximum error
-is 6.17 studs; this remains a block approximation through sharp source changes.
-Enable **GLB road heights (yellow)** in the HTML viewer to compare the source
-centreline against the build, or open `elevation-profile.svg` for both profiles.
+## Catalog and appearances
 
-Road overlap seams differ by at most 0.007786 stud; pit seams remain below
-0.005887 stud. All 27,864 racing-lane and 3,459 pit samples have road coverage.
-The checks also verify kerb and barrier continuity, pit obstructions, gravel
-coverage and terrain clearance. Outer grass retains broad planar terraces.
+| Catalog or appearance | Parts |
+|---|---:|
+| `Others75` (road and pit; recolored, original material retained) | 1,404 |
+| Selected plain block, `Concrete` | 3,559 |
+| Selected plain block, `SmoothPlastic` | 1,762 |
+| Selected plain block, `Grass` | 1,673 |
+| Selected plain block, `Sand` | 989 |
 
-Roadside grass now uses thin fitted surfaces above the foundation. Grass and
-sand share the adjoining road slopes, with gradual transitions between nearby
-track sections at different heights. Four-stud recovery ramps cover exposed
-edges at grass, sand and kerb boundaries. The road heights and corner layout
-are preserved. Outer terrain uses 240-stud tiles.
+**Sand is a material override, not a separate catalog object.** The builder
+selects an accessible plain rectangular block for everything other than the
+road and pit pavement. **Inspect catalog** shows the exact block selected for
+your session. Color and material overrides require Build Tools Plus.
 
-The runoff audit checks 814,544 surface samples on both sides of every route
-sample, at half-stud lateral spacing inside the barriers. The largest exposed
-join is under 0.20 stud; slopes across medians are measured separately from
-these joins. Another 122,594 samples check the pit shoulders. The thin recovery surfaces retain at least 15.83 studs above the
-lower crossover road, while its concrete deck still sets the 14.78-stud minimum.
+## Geometry checks
+
+- 27,864 racing-lane and 3,459 pit-lane samples: no missing pavement. Largest
+  overlap seam: 0.00771 stud on the track and 0.00546 stud in the pit lane.
+- 848,887 roadside and 122,594 pit-side recovery samples: no missing surface.
+  Biggest roadside boundary lip: 0.203 stud.
+- 201,633 barrier-bottom and 94,346 bank-bottom samples: zero measured gap.
+- 9,288 elevation samples: 0.89-stud RMS difference from the fitted GLB. Use
+  **GLB road heights** in the viewer or `elevation-profile.svg` to compare.
 
 ## Run the local package
 
@@ -129,10 +97,10 @@ Build Tools Plus is required for colours/material controls. Paste the contents
 of `suzuka-run.lua`. It opens the panel without placing anything.
 
 Your position anchors the clear 400 × 400 grass starting square shown by the
-red preview marker. Inspect the catalog, Preview, then Build. Asphalt uses
+red preview marker. Inspect the catalog, preview, then use the numbered steps. Asphalt uses
 Others75 recoloured RGB 65,66,66 while retaining its catalog material/variant.
 The builder moves your character near placement to keep distant parts streamed.
-Pause and Build / Resume work in the same session. Save the finished map through
+Pause and the current step button work in the same session. Save each stop through
 the game's build-slot UI; a checkpoint stores progress, not Roblox objects.
 
 For a local checkpoint, pause and run:
@@ -192,7 +160,7 @@ local files do not make the remote URL available until publishing.
 
 ## Regenerate and check
 
-The frozen route, kerb and gravel references allow rebuilding without the GLB:
+The frozen references in `source/circuit/` allow rebuilding without the GLB. To extract those references again, run `node model-reference.mjs "path/to/suzuka_circuit.glb"`. To compile and verify:
 
 ```powershell
 node compile.mjs
@@ -208,7 +176,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File package-executor.ps1
 
 `driving-audit.json` and `runoff-audit.json` contain the geometry results. The Lua tests exercise
 placement, surface confirmation, pause/resume, checkpoints, failed downloads
-and uncertain server responses using mocked game endpoints. These checks have
+staged boundaries, and uncertain server responses using mocked game endpoints. These checks have
 passed locally; actual driving and save/reload still need an in-game session.
 
 The original GLB, textures and archive remain in the source workspace and are

@@ -7,10 +7,11 @@ import {auditJoins,overlapVertices,topHeight,inFootprint} from './lib/surface-au
 import {constrainSurfaces,clearanceAudit,solidToDatum} from './lib/bulk-terrain.mjs';
 import {carveTerrain,intersectsDomain} from './lib/domain.mjs';
 import {tidyLayout,pitLayout} from './tidy-layout.mjs';
-import {offset,kerbRanges,createKerbs,apronZones,createAprons,barrierOffsets,createBarriers} from './tidy-features.mjs';
+import {offset,kerbRanges,createKerbs,apronZones,createAprons,barrierOffsets,createBarriers,separateBackstretch} from './tidy-features.mjs';
 import {readLowHeightProfile} from './low-height-profile.mjs';
 import {checkBudget} from './budget.mjs';
-const sourceHere=new URL('./',import.meta.url),here=new URL(process.env.SUZUKA_LOW_SPAWN==='1'?'./low-spawn/':'./',import.meta.url),reference=JSON.parse(fs.readFileSync(new URL('source/suzuka-reference.json',sourceHere))),gravelReference=JSON.parse(fs.readFileSync(new URL('source/gravel-reference.json',sourceHere))),kerbReference=JSON.parse(fs.readFileSync(new URL('source/kerb-reference.json',sourceHere)));
+const referenceRoot=process.env.SUZUKA_LOW_SPAWN==='1'?'source/':'source/circuit/';
+const sourceHere=new URL('./',import.meta.url),here=new URL(process.env.SUZUKA_LOW_SPAWN==='1'?'./low-spawn/':'./',import.meta.url),reference=JSON.parse(fs.readFileSync(new URL(referenceRoot+'suzuka-reference.json',sourceHere))),gravelReference=JSON.parse(fs.readFileSync(new URL(referenceRoot+'gravel-reference.json',sourceHere))),kerbReference=JSON.parse(fs.readFileSync(new URL(referenceRoot+'kerb-reference.json',sourceHere)));
 fs.mkdirSync(here,{recursive:true});
 const layout=tidyLayout(reference),points=layout.points;
 const profile=process.env.SUZUKA_LOW_SPAWN==='1'?readLowHeightProfile():undefined;
@@ -42,11 +43,12 @@ for(const [line,group,target] of [[points,'edgeMarkings',edgeMarkingSegments],[p
   const allowed=edge.map(p=>line===pit||side===1||!groups.pitLane.some(i=>inFootprint(parts[i],[p.pos[0],p.pos[2]])));
   for(let i=0;i<edge.length-1;){if(!allowed[i]){i++;continue;}const start=i;while(i<edge.length-1&&allowed[i+1])i++;const end=i;if(end===start){i++;continue;}for(const [u,v] of adaptiveSegments(edge.slice(start,end+1),profile?128:1200,.5,6*Math.PI/180,.06)){const a=start+u,b=start+v,p=fittedSlab(edge,a,b,{width:.36,thickness:.04,color:4,lift:.064});p[5]+=.12;target.push({start:a,end:b,index:push(group,p)});}i++;}
 }
-const kerbs=createKerbs(points,kerbRanges(points,kerbReference),push,groups.pitLane.map(i=>parts[i])),zones=apronZones(points,gravelReference),aprons=createAprons(points,zones,push,!profile);
+const kerbs=createKerbs(points,kerbRanges(points,kerbReference),push,groups.pitLane.map(i=>parts[i])),zones=apronZones(points,gravelReference,Boolean(reference.route)),aprons=createAprons(points,zones,push,!profile);
 const roads=[...groups.asphalt,...groups.pitLane].map(i=>parts[i]),apronIds=[...(groups.gravel??[]),...(groups.runoff??[])];
 const apronFit=constrainSurfaces({parts:roads},apronIds.map(i=>parts[i]),.008,false,true);apronIds.forEach((id,i)=>parts[id]=apronFit.parts[i]);
 const greenRunoffFit=constrainSurfaces({parts:groups.gravel.map(i=>parts[i])},(groups.runoff??[]).map(i=>parts[i]),.008,false,true);(groups.runoff??[]).forEach((id,i)=>parts[id]=greenRunoffFit.parts[i]);
-const offsets=barrierOffsets(points,zones);
+const offsets=barrierOffsets(points,zones,Boolean(reference.route));
+if(reference.route)separateBackstretch(points,offsets);
 const bridgeUpperSpans=roadSegments.filter(s=>crossing.some(c=>c.upper===s.index)),bridgeFirst=Math.min(...bridgeUpperSpans.map(s=>s.start)),bridgeLast=Math.max(...bridgeUpperSpans.map(s=>s.end));
 for(const side of [-1,1])for(let i=Math.max(0,bridgeFirst-250);i<=Math.min(points.length-1,bridgeLast+250);i++){const d=Math.max(0,bridgeFirst-i,i-bridgeLast),t=Math.max(0,Math.min(1,d/250)),w=t*t*(3-2*t);offsets[side][i]=28*(1-w)+offsets[side][i]*w;}
 const barriers=createBarriers(points,offsets,pitResult.meta,push,pit,profile?100:1200,!profile);
@@ -69,7 +71,13 @@ for(const side of [-1,1]){
   if(!profile)for(const [first,last] of layout.meta.mainStraightRanges){
     for(let index=first;index<last;index++)line[index].surfacePlane=points[index].surfacePlane;
   }
-  for(const [a,b] of adaptiveSegments(line,profile?180:1200,1,7*Math.PI/180,.10,Infinity,12))recoverySlab(line,a,b,side);
+  for(const [start,end] of adaptiveSegments(line,profile?180:1200,1,7*Math.PI/180,.10,Infinity,12)){
+    if(reference.route&&side===1&&end>=650*8&&start<=730*8&&Math.abs(line[start].wr-line[end].wr)>4){
+      for(const [first,last] of adaptiveSegments(line.slice(start,end+1),1200,1,7*Math.PI/180,.10,Infinity,4)){
+        recoverySlab(line,start+first,start+last,side);
+      }
+    }else recoverySlab(line,start,end,side);
+  }
 }
 for(const side of [-1,1]){const line=pit.map(p=>{const inner=p.wr-.3,outer=37.3,width=outer-inner;return {...p,pos:offset(p,side*(inner+outer)/2),wr:width/2,wl:width/2};});for(const [a,b] of adaptiveSegments(line,profile?120:1200,.3,5*Math.PI/180,.03))recoverySlab(line,a,b,side,'pit');}
 const upperStart=Math.max(0,Math.min(...upperSpans.map(s=>s.start))-600),upperEnd=Math.min(points.length-1,Math.max(...upperSpans.map(s=>s.end))+600);
@@ -86,7 +94,7 @@ if(parts.some(p=>intersectsDomain(p,{...startDomain,guard:0})))throw Error('The 
 const clearance=clearanceAudit(solidBase,parts.slice(terrainStart),.008,false,true),groundLift=.25-Math.min(...parts.flatMap(boxCorners).map(p=>p[1]));
 for(const p of parts)p[1]=round(p[1]+groundLift);for(const p of points)p.pos[1]+=groundLift;for(const p of pit)p.pos[1]+=groundLift;
 const corners=parts.flatMap(boxCorners),planBounds={min:[0,1,2].map(k=>Math.min(...corners.map(p=>p[k]))),max:[0,1,2].map(k=>Math.max(...corners.map(p=>p[k])))};
-const meta={format:'suzuka-elevated-v1',variant:'tidied-connected-ramps',partCount:parts.length,palette,planBounds,sourceSha256:reference.sourceSha256,centerlineSha256:reference.centerlineSha256,gameTarget:{placeId:14005966837,name:'Jakarta'},placementAnchor:{position:[standing[0],0,standing[2]],roadHeight:0},catalogRoles:[{name:'Others75',appearance:'color',partIndices:[...groups.asphalt,...groups.pitLane]}],nonCollidingPartIndices:[...groups.edgeMarkings,...groups.pitMarkings],groups,groupCounts:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.length])),lapLengthMetres:points.at(-1).s/reference.studsPerMetre,lapLengthStuds:points.at(-1).s,groundLift,sourceLayout:2001,layoutTidy:layout.meta,gradedSurface,bridge:{minimumClearanceStuds:bridgeClearance,pairs:crossing,deckIndices:groups.bridgeDeck,abutmentSourceRange:[upperStart,upperEnd]},terrain:{addedParts:parts.length-terrainStart,clearanceAudit:clearance},settings:{curbWidth:3.2,pitWidth:16,pitEntryWidth:21,pitExitWidth:21,minimumRoadWidth:44,gradedRampLength:40},surfaceSmoothing:{roadJoins:auditJoins({parts},roadSegments,true),pitJoins:auditJoins({parts},pitSegments,false)},roadSegments,pitSegments,pitPoints:pit,pitLayout:pitResult.meta,kerbRuns:kerbs.runs,kerbSpans:kerbs.spans,runoffSpans:aprons.spans,apronRuns:aprons.runs,barrierRuns:barriers.runs,barrierSpans:barriers.spans,barrierOffsets:offsets,edgeMarkingSegments,pitMarkingSegments,width:planBounds.max[0]-planBounds.min[0],depth:planBounds.max[2]-planBounds.min[2],limitations:['Block adaptation of the supplied 2001 model with tidied horizontal road geometry.','Outer terrain retains broad planar terraces. Live driving and saving require an in-game check.']};
+const meta={format:'suzuka-elevated-v1',variant:'tidied-connected-ramps',partCount:parts.length,palette,planBounds,sourceSha256:reference.sourceSha256,centerlineSha256:reference.centerlineSha256,gameTarget:{placeId:14005966837,name:'Jakarta'},placementAnchor:{position:[standing[0],0,standing[2]],roadHeight:0},catalogRoles:[{name:'Others75',appearance:'color',partIndices:[...groups.asphalt,...groups.pitLane]}],nonCollidingPartIndices:[...groups.edgeMarkings,...groups.pitMarkings],groups,groupCounts:Object.fromEntries(Object.entries(groups).map(([k,v])=>[k,v.length])),lapLengthMetres:points.at(-1).s/reference.studsPerMetre,lapLengthStuds:points.at(-1).s,groundLift,sourceLayout:reference.sourceLayout,layoutTidy:layout.meta,gradedSurface,bridge:{minimumClearanceStuds:bridgeClearance,pairs:crossing,deckIndices:groups.bridgeDeck,abutmentSourceRange:[upperStart,upperEnd]},terrain:{addedParts:parts.length-terrainStart,clearanceAudit:clearance},settings:{curbWidth:3.2,pitWidth:16,pitEntryWidth:21,pitExitWidth:21,minimumRoadWidth:44,gradedRampLength:40},surfaceSmoothing:{roadJoins:auditJoins({parts},roadSegments,true),pitJoins:auditJoins({parts},pitSegments,false)},roadSegments,pitSegments,pitPoints:pit,pitLayout:pitResult.meta,kerbRuns:kerbs.runs,kerbSpans:kerbs.spans,runoffSpans:aprons.spans,apronRuns:aprons.runs,barrierRuns:barriers.runs,barrierSpans:barriers.spans,barrierOffsets:offsets,edgeMarkingSegments,pitMarkingSegments,width:planBounds.max[0]-planBounds.min[0],depth:planBounds.max[2]-planBounds.min[2],limitations:['Block adaptation with a smoothed road and simplified buildings.','Outer terrain retains broad planar terraces. Live driving and saving require an in-game check.']};
 console.log(JSON.stringify({parts:parts.length,groups:meta.groupCounts,bridge:bridgeClearance,roadJoins:meta.surfaceSmoothing.roadJoins,pitJoins:meta.surfaceSmoothing.pitJoins}));
 if(profile){meta.variant='low-spawn-connected-ramps';meta.heightProfile=profile;meta.limitations[0]='Suzuka horizontal layout with a lower spawn profile and a raised crossover.';}
 meta.terrain.recoverySpans=recoverySpans;meta.terrain.recoveryPartIndices=recoverySpans.map(s=>s.index);meta.terrain.recoverySurfaceOffsetStuds=.032;

@@ -12,11 +12,11 @@
   #error{position:absolute;bottom:24px;left:24px;color:#ffc79c}
 </style>
 <canvas id="view"></canvas>
-<aside><h1>Suzuka 2001</h1><p id="stats"></p>
+<aside><h1>Suzuka Circuit</h1><p id="stats"></p>
 <button id="overview">Overview</button><button id="detail">Main straight</button><button id="startpoint">Standing point</button>
 <div id="buildings" hidden><button id="garages">Garages</button><button id="control">Race control</button><button id="stand">Grandstand</button></div>
 <div id="landmarks" hidden><button id="grid">Starting grid</button><button id="wheel">Ferris wheel</button><button id="boards">Braking boards</button></div>
-<button id="crossover">Crossover</button><button id="pitentry">Pit entry</button><button id="pitbase">Pit complex</button><button id="firstcorner">First corner</button><button id="snake">Snake</button><button id="degner">Degner</button><button id="200r">200R</button><button id="130r">130R</button><button id="hairpin">Hairpin</button><button id="spoon">Spoon</button><button id="chicane">Chicane</button>
+<button id="crossover">Crossover</button><button id="pitentry">Pit entry</button><button id="pitbase">Pit complex</button><button id="firstcorner">First corner</button><button id="snake">Snake</button><button id="degner">Degner</button><button id="200r">200R</button><button id="backstretch" hidden>Backstretch bank</button><button id="130r">130R</button><button id="hairpin">Hairpin</button><button id="spoon">Spoon</button><button id="chicane">Chicane</button>
 <small>Drag to orbit · Scroll to zoom<br>Right-drag or Shift-drag to pan</small><p>The red marker shows your clear starting square.</p></aside>
 <div id="error"></div>
 <div style="position:absolute;right:24px;top:24px;background:#17222ce8;border:1px solid #445161;border-radius:8px;padding:12px"><label><input id="reference" type="checkbox"> GLB road heights (yellow)</label><br><a href="elevation-profile.svg" target="_blank" style="color:#b9dce5;line-height:2">Compare elevation profiles</a></div>
@@ -78,6 +78,11 @@ document.getElementById('pitentry').onclick=()=>{target=PLAN.centerline[PLAN.met
 document.getElementById('pitbase').onclick=()=>{const b=PLAN.meta.pitBase,p=PLAN.meta.pitPoints[Math.floor((b.startIndex+b.endIndex)/2)].pos;target=[b.edgeX-35,p[1],p[2]];distance=990;yaw=1.8;pitch=.72;draw();};
 if(PLAN.meta.circuitDetails){
   const {wheel,start,boards}=PLAN.meta.circuitDetails;
+  if(PLAN.meta.terrain.support){
+    const bank=document.getElementById('backstretch');
+    bank.hidden=false;
+    bank.onclick=()=>{target=[-1054,143,-1735];distance=285;yaw=-1.23;pitch=.105;draw();};
+  }
   document.getElementById('landmarks').hidden=false;
   for(const [id,position,zoom,angle,tilt] of [
     ['grid',start,113,3.08,.28],['wheel',wheel.center,238,-2.12,.1],
