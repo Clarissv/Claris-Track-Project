@@ -7,6 +7,7 @@ import {intersectsDomain} from './lib/domain.mjs';
 import {verifyRunoff} from './audit-runoff.mjs';
 import {verifyPitBase} from './pit-base.mjs';
 import {verifyBuildings} from './audit-buildings.mjs';
+import {verifyDetails} from './audit-details.mjs';
 import {checkBudget} from './budget.mjs';
 const here=new URL(process.env.SUZUKA_LOW_SPAWN==='1'?'./low-spawn/':'./',import.meta.url),plan=JSON.parse(fs.readFileSync(new URL('suzuka-plan.json',here))),{parts,meta,centerline}=plan;
 const cells=new Map(),cell=64;for(const index of [...meta.groups.asphalt,...meta.groups.pitLane,...meta.groups.curbs,...meta.groups.terrain,...meta.groups.runoff,...meta.groups.gravel,...(meta.groups.barriers??[]),...(meta.groups.bridgeDeck??[])]){const p=parts[index],corners=boxCorners(p),xs=corners.map(p=>p[0]),zs=corners.map(p=>p[2]);for(let x=Math.floor(Math.min(...xs)/cell);x<=Math.floor(Math.max(...xs)/cell);x++)for(let z=Math.floor(Math.min(...zs)/cell);z<=Math.floor(Math.max(...zs)/cell);z++){const k=`${x}:${z}`;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(index);}}
@@ -74,6 +75,7 @@ assert.equal(meta.partCount,parts.length);
 assert.equal(meta.terrain.totalWithExistingGrass,parts.length+1);
 if(!meta.heightProfile){
   report.buildings=verifyBuildings(plan);
+  report.circuitDetails=verifyDetails(plan);
   assert.deepEqual(report.buildings,meta.buildingAudit);
   assert.ok(report.roadJoins.maxPitchChangeDegrees<.58&&report.pitJoins.maxPitchChangeDegrees<.58,'Excessive grade change');
   fs.writeFileSync(new URL('driving-audit.json',here),JSON.stringify(report,null,2));

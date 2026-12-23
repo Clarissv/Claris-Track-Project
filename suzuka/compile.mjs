@@ -9,6 +9,7 @@ import {addSpawnAccess} from './spawn-access.mjs';
 import {lowerDatum} from './lower-datum.mjs';
 import {addBuildings} from './buildings.mjs';
 import {verifyBuildings} from './audit-buildings.mjs';
+import {addCircuitDetails} from './circuit-details.mjs';
 import {checkBudget} from './budget.mjs';
 const here=new URL(process.env.SUZUKA_LOW_SPAWN==='1'?'./low-spawn/':'./',import.meta.url);
 const surface=smoothRunoff(JSON.parse(fs.readFileSync(new URL('suzuka-plan.json',here))));
@@ -17,6 +18,7 @@ if(plan.meta.heightProfile)addSpawnAccess(lowerDatum(plan));
 else {
   addBuildings(plan);
   plan.meta.buildingAudit=verifyBuildings(plan);
+  addCircuitDetails(plan);
 }
 checkBudget(plan);
 const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];

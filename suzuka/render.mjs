@@ -11,13 +11,18 @@ for(const [name,target,span,yaw,pitch,foreground] of [
   ['pit-buildings',[1240,125,1108],830,1.94,.19,'grandstands'],
   ['race-control',[1246,135,918],295,1.9,.17,'grandstands'],
   ['grandstand',[1430,119,1270],980,-1.28,.22,'pitBuildings'],
-  ['paddock',[1330,122,1170],920,2.66,.55]
+  ['paddock',[1330,122,1170],920,2.66,.55],
+  ['starting-grid',plan.meta.circuitDetails.start,238,3.04,.33],
+  ['wheel',plan.meta.circuitDetails.wheel.center,520,-2.38,.27],
+  ['braking-zone',[1362,77,2140],172,-2.92,.15],
+  ['spoon-bend',plan.centerline[790*8].slice(0,3),830,-.45,.43]
 ]){
   const hidden=new Set(plan.meta.groups[foreground]);
   const scene={...plan,parts:plan.parts.filter((part,index)=>!hidden.has(index))};
   const cosine=Math.cos(yaw),sine=Math.sin(yaw),rise=Math.sin(pitch),run=Math.cos(pitch);
   const view={target,span,right:[cosine,0,-sine],up:[-sine*rise,run,-cosine*rise],forward:[sine*run,rise,cosine*run]};
-  fs.writeFileSync(new URL(`build-${name}.png`,here),render(scene,1800,name==='paddock'?920:600,view));
+  const height=['paddock','wheel','spoon-bend','starting-grid'].includes(name)?920:600;
+  fs.writeFileSync(new URL(`build-${name}.png`,here),render(scene,1800,height,view));
 }
 const p=plan.parts[plan.meta.surfaceSmoothing.roadJoins.worst[0]];fs.writeFileSync(new URL('build-road-joint.png',here),render(plan,1200,800,{target:p.slice(0,3),span:100}));
 const chicane=plan.centerline[1110*8].slice(0,3);fs.writeFileSync(new URL('build-chicane.png',here),render(plan,1300,1000,{target:chicane,top:true,span:700}));

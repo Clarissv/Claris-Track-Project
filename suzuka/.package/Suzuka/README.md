@@ -1,21 +1,38 @@
-# Suzuka 2001 — Pit complex and grandstands
+# Suzuka 2001 — Race circuit and paddock
 
-**10,301 placed parts; 10,302 including the original grass plate.** This leaves
-9,698 objects under the 20,000-object project budget on an otherwise empty build.
+**10,164 placed parts; 10,165 including the original grass plate.** This leaves
+9,835 objects under the 20,000-object project budget on an otherwise empty build.
 The budget is a local guard, not a guarantee of the server's save capacity.
 Use a fresh slot: the new geometry does not match checkpoints from the previous build.
 
 The main and pit straights each use four asphalt slabs, down from 48 and 23.
 The pit apron uses the same four grades. Shorter slabs still follow the bends.
-The track, terrain and barriers use 8,604 parts. The remaining 1,697 form:
+The asphalt, pit lane, edge markings and kerbs match release `215ffbe605e6c2b10445`.
+The track, terrain and barriers now use 7,405 parts. The design saves 1,199 parts
+by fitting gravel and barriers independently of the asphalt, using longer grass
+slabs on the straights and dropping fully covered recovery pieces.
+
+| Surface | Previous | Current |
+|---|---:|---:|
+| Gravel | 1,730 | 1,137 |
+| Green runoff | 137 | 88 |
+| Barriers | 1,193 | 797 |
+| Terrain, grass and pit base | 2,437 | 2,276 |
+
+Buildings use 1,697 parts and the new landmarks and markings use 1,062:
 
 - A row of 24 open pit garages, race control with a podium and tower, and a service hall.
 - A covered, two-tier main grandstand with SUZUKA lettering, plus nine smaller stands.
+- A start gantry with 19.42 studs of clearance, a chequered line, a staggered 24-car grid and 12 pit boxes. All pavement markings are non-colliding.
+- 150, 100 and 50 metre boards at the first corner, Degner, Hairpin, Spoon, 130R and the chicane. Distances follow the generated centreline to the chosen turn-in points.
+- A static 16-cabin Ferris wheel and 242 two-part trees set back from the barriers.
 
 The exteriors use recolored concrete blocks. The garage openings allow at least
 20 studs of width, 11.5 of height and 36 of depth. There are no lights or
 interior fittings. Add those manually after the builder finishes.
 
+[Starting grid](build-starting-grid.png) · [Braking boards](build-braking-zone.png) ·
+[Ferris wheel](build-wheel.png) · [Spoon bend](build-spoon-bend.png) ·
 [Paddock](build-paddock.png) · [Garages](build-pit-buildings.png) ·
 [Race control](build-race-control.png) · [Main grandstand](build-grandstand.png)
 
@@ -70,7 +87,7 @@ Gravel boundaries use the GLB's GRVL01 material, including the two restored Snak
 patches, the outside of the hairpin, Degner and 130R, and the long 200R area.
 The hairpin's short outer patch is retained with a shorter end taper; it was
 previously discarded by the minimum patch length. Green runoff and terrain
-stay below the sand. The 1,193 barrier pieces have connected joins.
+stay below the sand. The 797 barrier pieces have connected joins.
 
 The supported crossover retains **14.78 studs of conservative clearance**,
 including the underside of its one-stud concrete deck. The GLB height fit restores
@@ -95,7 +112,7 @@ are preserved. Outer terrain uses 240-stud tiles.
 The runoff audit checks 814,544 surface samples on both sides of every route
 sample, at half-stud lateral spacing inside the barriers. The largest exposed
 join is under 0.20 stud; slopes across medians are measured separately from
-these joins. Another 122,594 samples check the pit shoulders. The thin recovery surfaces retain at least 15.84 studs above the
+these joins. Another 122,594 samples check the pit shoulders. The thin recovery surfaces retain at least 15.83 studs above the
 lower crossover road, while its concrete deck still sets the 14.78-stud minimum.
 
 ## Run the local package

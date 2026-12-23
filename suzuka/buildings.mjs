@@ -153,11 +153,12 @@ function grandstand(plan,colors,ground,{name,front,right,length,main=false,roof=
     for(let row=0;row<rows;row++){
       const across=start+run*(row+.5),height=base+rise*(row+1);
       box(across,(height+base)/2,0,run,height-base,length,'silver');
-      box(across,height+.36,0,run+.05,.84,length,lettering?'navy':'cobalt');
-      box(across+1.02,height+1,0,.72,1.1,length,lettering?'cobalt':'blue');
+      const stripe=lettering?length*.16:length*.22;
+      const center=length-2*stripe;
+      box(across,height+.36,0,run+.05,.84,center,lettering?'navy':'cobalt');
+      box(across+1.02,height+1,0,.72,1.1,center,lettering?'cobalt':'blue');
       for(const side of [-1,1]){
-        const stripe=lettering?length*.16:length*.22;
-        const offset=length/2-stripe/2-3;
+        const offset=(length-stripe)/2;
         box(across,height+.4,side*offset,run+.18,1,stripe,'scarlet');
         box(across+1.02,height+1,side*offset,.8,1.25,stripe,'vermilion');
       }

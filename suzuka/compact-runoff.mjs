@@ -3,8 +3,27 @@ const cross=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
 function clip(poly,a,b,sign){const out=[];for(let i=0;i<poly.length;i++){const p=poly[i],q=poly[(i+1)%poly.length],dp=sign*cross(a,b,p),dq=sign*cross(a,b,q);if(dp>=-1e-9)out.push(p);if((dp>=0)!==(dq>=0)){const t=dp/(dp-dq);out.push([p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])]);}}return out;}
 const area=p=>Math.abs(p.reduce((s,a,i)=>{const b=p[(i+1)%p.length];return s+a[0]*b[1]-a[1]*b[0];},0))/2;
 function subtract(poly,cover){const sign=Math.sign(cover.reduce((s,a,i)=>{const b=cover[(i+1)%cover.length];return s+a[0]*b[1]-a[1]*b[0];},0)),out=[];let remainder=poly;for(let i=0;i<cover.length&&remainder.length;i++){const a=cover[i],b=cover[(i+1)%cover.length],outside=clip(remainder,a,b,-sign);if(outside.length>=3&&area(outside)>.00001)out.push(outside);remainder=clip(remainder,a,b,sign);}return out;}
-export function compactRunoff(plan){const {parts,meta}=plan,coverIds=[...meta.groups.gravel,...meta.groups.runoff,...meta.groups.asphalt,...meta.groups.pitLane],removed=new Set();
-  for(const id of meta.terrain.recoveryPartIndices){const p=parts[id],poly=topFootprint(p);let visible=[poly];for(const cid of coverIds){const q=parts[cid];if(Math.abs(p[0]-q[0])>(p[3]+p[5]+q[3]+q[5])/2||Math.abs(p[2]-q[2])>(p[3]+p[5]+q[3]+q[5])/2)continue;const vertices=overlapVertices(p,q);if(!vertices.length||vertices.some(([x,z])=>topHeight(q,x,z)<topHeight(p,x,z)+.001))continue;visible=visible.flatMap(poly=>subtract(poly,topFootprint(q)));if(!visible.length)break;}if(!visible.length)removed.add(id);}
+export function compactRunoff(plan){
+  const {parts,meta}=plan,grass=meta.terrain.recoveryPartIndices,removed=new Set();
+  const coverIds=[...meta.groups.gravel,...meta.groups.runoff,...meta.groups.asphalt,...meta.groups.pitLane];
+  if(!meta.heightProfile)coverIds.push(...grass);
+  const covers=coverIds.map(index=>({index,part:parts[index],polygon:topFootprint(parts[index])}));
+  for(const index of grass){
+    const slab=parts[index];
+    let exposed=[topFootprint(slab)];
+    for(const cover of covers){
+      if(index===cover.index||removed.has(cover.index))continue;
+      const other=cover.part,range=(slab[3]+slab[5]+other[3]+other[5])/2;
+      if(Math.abs(slab[0]-other[0])>range||Math.abs(slab[2]-other[2])>range)continue;
+      const overlap=overlapVertices(slab,other);
+      if(!overlap.length||overlap.some(([east,north])=>{
+        const gap=topHeight(other,east,north)-topHeight(slab,east,north);
+        return meta.heightProfile?gap<.001:gap<0||gap>5;
+      }))continue;
+      exposed=exposed.flatMap(polygon=>subtract(polygon,cover.polygon));
+      if(!exposed.length){removed.add(index);break;}
+    }
+  }
   removeParts(plan,removed);meta.terrain.removedBuriedRecoveryParts=removed.size;return plan;
 }
 export function removeParts(plan,removed){

@@ -42,14 +42,14 @@ for(const [line,group,target] of [[points,'edgeMarkings',edgeMarkingSegments],[p
   const allowed=edge.map(p=>line===pit||side===1||!groups.pitLane.some(i=>inFootprint(parts[i],[p.pos[0],p.pos[2]])));
   for(let i=0;i<edge.length-1;){if(!allowed[i]){i++;continue;}const start=i;while(i<edge.length-1&&allowed[i+1])i++;const end=i;if(end===start){i++;continue;}for(const [u,v] of adaptiveSegments(edge.slice(start,end+1),profile?128:1200,.5,6*Math.PI/180,.06)){const a=start+u,b=start+v,p=fittedSlab(edge,a,b,{width:.36,thickness:.04,color:4,lift:.064});p[5]+=.12;target.push({start:a,end:b,index:push(group,p)});}i++;}
 }
-const kerbs=createKerbs(points,kerbRanges(points,kerbReference),push,groups.pitLane.map(i=>parts[i])),zones=apronZones(points,gravelReference),aprons=createAprons(points,zones,push);
+const kerbs=createKerbs(points,kerbRanges(points,kerbReference),push,groups.pitLane.map(i=>parts[i])),zones=apronZones(points,gravelReference),aprons=createAprons(points,zones,push,!profile);
 const roads=[...groups.asphalt,...groups.pitLane].map(i=>parts[i]),apronIds=[...(groups.gravel??[]),...(groups.runoff??[])];
 const apronFit=constrainSurfaces({parts:roads},apronIds.map(i=>parts[i]),.008,false,true);apronIds.forEach((id,i)=>parts[id]=apronFit.parts[i]);
 const greenRunoffFit=constrainSurfaces({parts:groups.gravel.map(i=>parts[i])},(groups.runoff??[]).map(i=>parts[i]),.008,false,true);(groups.runoff??[]).forEach((id,i)=>parts[id]=greenRunoffFit.parts[i]);
 const offsets=barrierOffsets(points,zones);
 const bridgeUpperSpans=roadSegments.filter(s=>crossing.some(c=>c.upper===s.index)),bridgeFirst=Math.min(...bridgeUpperSpans.map(s=>s.start)),bridgeLast=Math.max(...bridgeUpperSpans.map(s=>s.end));
 for(const side of [-1,1])for(let i=Math.max(0,bridgeFirst-250);i<=Math.min(points.length-1,bridgeLast+250);i++){const d=Math.max(0,bridgeFirst-i,i-bridgeLast),t=Math.max(0,Math.min(1,d/250)),w=t*t*(3-2*t);offsets[side][i]=28*(1-w)+offsets[side][i]*w;}
-const barriers=createBarriers(points,offsets,pitResult.meta,push,pit,profile?100:1200);
+const barriers=createBarriers(points,offsets,pitResult.meta,push,pit,profile?100:1200,!profile);
 const upperIds=new Set(crossing.map(c=>c.upper)),upperSpans=roadSegments.filter(s=>upperIds.has(s.index));
 for(const s of upperSpans){const p=[...parts[s.index]],basis=boxBasis(p);for(let k=0;k<3;k++)p[k]-=basis.up[k]*.75;p[4]=1;p[3]+=18;p[5]+=.15;p[6]=3;push('bridgeDeck',p);}
 let bridgeClearance=Math.min(...crossing.map(c=>c.clearance))-1.1;
@@ -66,9 +66,12 @@ function recoverySlab(line,a,b,side,kind='main',depth=0){
 }
 for(const side of [-1,1]){
   const line=points.map((p,i)=>{let apronOuter=0;for(const zone of zones)if(zone.side===side&&i>=zone.start&&i<=zone.end)apronOuter=Math.max(apronOuter,zone.profile?zone.profile.reduce((best,q)=>Math.abs(q.index-i)<Math.abs(best.index-i)?q:best).outer:25.25+zone.width);const outer=Math.max(34,offsets[side][i]+6,apronOuter+8),width=outer-21.7,q={...p,pos:offset(p,side*(21.7+width/2)),wr:width/2,wl:width/2};delete q.surfacePlane;return q;});
-  for(const [a,b] of adaptiveSegments(line,180,1,7*Math.PI/180,.10,Infinity,12))recoverySlab(line,a,b,side);
+  if(!profile)for(const [first,last] of layout.meta.mainStraightRanges){
+    for(let index=first;index<last;index++)line[index].surfacePlane=points[index].surfacePlane;
+  }
+  for(const [a,b] of adaptiveSegments(line,profile?180:1200,1,7*Math.PI/180,.10,Infinity,12))recoverySlab(line,a,b,side);
 }
-for(const side of [-1,1]){const line=pit.map(p=>{const inner=p.wr-.3,outer=37.3,width=outer-inner;return {...p,pos:offset(p,side*(inner+outer)/2),wr:width/2,wl:width/2};});for(const [a,b] of adaptiveSegments(line,120,.3,5*Math.PI/180,.03))recoverySlab(line,a,b,side,'pit');}
+for(const side of [-1,1]){const line=pit.map(p=>{const inner=p.wr-.3,outer=37.3,width=outer-inner;return {...p,pos:offset(p,side*(inner+outer)/2),wr:width/2,wl:width/2};});for(const [a,b] of adaptiveSegments(line,profile?120:1200,.3,5*Math.PI/180,.03))recoverySlab(line,a,b,side,'pit');}
 const upperStart=Math.max(0,Math.min(...upperSpans.map(s=>s.start))-600),upperEnd=Math.min(points.length-1,Math.max(...upperSpans.map(s=>s.end))+600);
 for(const [a,b] of adaptiveSegments(points.slice(upperStart,upperEnd+1),150,.7,6*Math.PI/180,.1))terrain.push(fittedSlab(points,upperStart+a,upperStart+b,{width:76,thickness:.5,color:5,lift:-.55,guard:.08}));
 const nearest=(x,z)=>{let best=points[0],d=Infinity;for(let i=0;i<points.length-1;i+=8){const p=points[i],distance=(p.pos[0]-x)**2+(p.pos[2]-z)**2;if(distance<d){d=distance;best=p;}}return best;},tiles=new Set();
