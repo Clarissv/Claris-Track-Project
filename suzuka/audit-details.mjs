@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {boxCorners} from './lib/geometry.mjs';
 import {footprint} from './lib/domain.mjs';
 import {clipPolygon,collisionSampler,inFootprint,topHeight} from './lib/surface-audit.mjs';
+import {blocksView} from './circuit-details.mjs';
 
 export function verifyDetails({meta,parts,centerline}){
   const {groups,circuitDetails,nonCollidingPartIndices}=meta;
@@ -13,6 +14,14 @@ export function verifyDetails({meta,parts,centerline}){
   assert.ok(grouped.length===parts.length&&grouped.every((value,index)=>value===index),'Stale part groups');
   assert.equal(groups.gridPaint.length,24+24*3);
   assert.equal(groups.pitPaint.length,12*4+meta.pitBase.spans.length);
+  const garage=meta.structures.find(site=>site.name==='Pit garages');
+  assert.equal(garage.pairs.length,12);
+  for(const [number,[start,stop]] of garage.pairs.entries()){
+    const north=garage.origin[2]+(start+stop)/2/Math.hypot(1,garage.grade);
+    for(const id of groups.pitPaint.slice(number*4,number*4+2)){
+      assert.ok(Math.abs(parts[id][2]-north)<.005,'Pit box is off centre between its garage doors');
+    }
+  }
   for(const [group,surfaces] of [['gridPaint',groups.asphalt],['pitPaint',meta.pitBase.spans.map(span=>span.index)]]){
     const ground=collisionSampler(surfaces.map(index=>parts[index]));
     for(const index of groups[group]){
@@ -57,6 +66,11 @@ export function verifyDetails({meta,parts,centerline}){
   }
   assert.ok(maximumDistanceError<.01,`Board distance error: ${maximumDistanceError} m`);
   assert.equal(groups.groves.length,trees*2);
+  const stands=meta.structures.filter(site=>site.group==='grandstands');
+  for(let index=1;index<groups.groves.length;index+=2){
+    const crown=parts[groups.groves[index]];
+    assert.ok(!blocksView(stands,crown[0],crown[2],crown[3]*.72),'Tree blocks a grandstand view');
+  }
   assert.ok(groups.gravel.length<1730&&groups.barriers.length<1193&&groups.terrain.length<2437,'Surface compaction regressed');
   return {boardCount:boards.length,maximumDistanceError,minimumClearance,trees,cabins:wheel.cabins};
 }

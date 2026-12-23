@@ -1,7 +1,7 @@
 -- Elevated Suzuka circuit loader for Jakarta. Opens the builder panel; preview before building.
 local mode = ...
 assert(mode == nil or mode == "build" or mode == "resume" or mode == "checkpoint" or mode == "diagnose", "Suzuka: expected build, resume, checkpoint or diagnose")
-local BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/suzuka/releases/4af348d009d75348aafe/"
+local BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/suzuka/releases/e92f477f9ba6c5550bb3/"
 local CHECKPOINT = "suzuka-jakarta-checkpoint.json"
 local function download(name)
     local url = BASE .. name

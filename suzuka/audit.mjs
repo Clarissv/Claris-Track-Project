@@ -7,6 +7,7 @@ import {intersectsDomain} from './lib/domain.mjs';
 import {verifyRunoff} from './audit-runoff.mjs';
 import {verifyPitBase} from './pit-base.mjs';
 import {verifyBuildings} from './audit-buildings.mjs';
+import {verifySpawn} from './spawn-height.mjs';
 import {verifyBarrierSupport} from './barrier-support.mjs';
 import {verifyDetails} from './audit-details.mjs';
 import {checkBudget} from './budget.mjs';
@@ -77,6 +78,8 @@ assert.equal(meta.terrain.totalWithExistingGrass,parts.length+1);
 if(!meta.heightProfile){
   report.barrierSupport=verifyBarrierSupport(plan);
   report.buildings=verifyBuildings(plan);
+  report.spawn=verifySpawn(plan);
+  assert.deepEqual(report.spawn,meta.spawnAudit);
   report.circuitDetails=verifyDetails(plan);
   assert.deepEqual(report.buildings,meta.buildingAudit);
   assert.ok(report.roadJoins.maxPitchChangeDegrees<.58&&report.pitJoins.maxPitchChangeDegrees<.58,'Excessive grade change');

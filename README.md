@@ -26,7 +26,7 @@ red-bull-ring/
 | Red Bull Ring with terrain (1.5× layout) | 9,629 | [Red Bull Ring](red-bull-ring/README.md) |
 | Red Bull Ring with a clear starting area | 9,623 | [Clear start](red-bull-ring/clear-start/README.md) |
 | Red Bull Ring with connected ramps, an 18-stud pit lane, compact terrain and a clear starting area | 5,138 | [Compact terrain](red-bull-ring/clear-start/compact/README.md) |
-| Suzuka Circuit from the newer GLB, with four-slab straights, a supported 200R bank, 24 garages, 10 grandstands and manual save-test stages | 9,387 | [Suzuka](suzuka/README.md) |
+| Suzuka Circuit with lowered spawn access, newer GLB pit buildings, 24 garages, a covered grandstand, 23 smaller seating sections and staged save tests | 9,490 | [Suzuka](suzuka/README.md) |
 
 Counts exclude your existing grass plate and other server objects. The
 directory migration preserves track geometry, runtime globals and checkpoint

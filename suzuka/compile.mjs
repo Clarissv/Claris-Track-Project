@@ -9,6 +9,7 @@ import {addSpawnAccess} from './spawn-access.mjs';
 import {lowerDatum} from './lower-datum.mjs';
 import {addBuildings} from './buildings.mjs';
 import {supportBarriers} from './barrier-support.mjs';
+import {alignWithSpawn,verifySpawn} from './spawn-height.mjs';
 import {verifyBuildings} from './audit-buildings.mjs';
 import {addCircuitDetails} from './circuit-details.mjs';
 import {checkBudget} from './budget.mjs';
@@ -18,9 +19,11 @@ const plan=surface.meta.heightProfile?addPitBase(weldRunoff(surface)):weldRunoff
 if(plan.meta.heightProfile)addSpawnAccess(lowerDatum(plan));
 else {
   supportBarriers(plan);
+  alignWithSpawn(plan);
   addBuildings(plan);
   plan.meta.buildingAudit=verifyBuildings(plan);
   addCircuitDetails(plan);
+  plan.meta.spawnAudit=verifySpawn(plan);
 }
 checkBudget(plan);
 const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];

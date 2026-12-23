@@ -1,11 +1,17 @@
 # Suzuka Circuit — Race circuit and paddock
 
-**9,387 placed parts; 9,388 including the original grass plate.** That is 777
-fewer objects than the previous full build. The 20,000-object project budget
-is not a guarantee of Jakarta's save capacity.
+**9,490 placed parts, 9,491 including the original grass plate.** The 20,000
+object design budget does not establish Jakarta's save capacity.
 
-This build uses the supplied `GLB NEW/suzuka_circuit.glb`, not the previous
-2001 model. The newer file does not identify a year. The route follows its
+The full circuit sits **80 studs lower** than release `4af348d009d75348aafe`.
+At default settings the main straight beside spawn is 5.58 studs above the
+plate and the pit lane is 6.90 studs above it. The lowest pavement near Turn 1
+is 31.53 studs below spawn, outside the clear 400 × 400 starting square.
+Stand at the centre of the plate. The 64-stud-wide grass exit between the
+stands leads to the spectator side of the wall. The racing barrier stays closed.
+
+This build uses the supplied `GLB NEW/suzuka_circuit.glb` for both architecture
+and pavement. The file does not identify a year. The route follows its
 road mesh, with new height, kerb and gravel references. The 44-stud racing
 surface and 16-stud pit straight each use four slabs on the main straight;
 curves use short sections where needed. Each pit entry/exit tapers from 21
@@ -17,13 +23,20 @@ rather than stacking grass on top. The audit sampled all 796 barriers and
 found no unsupported bottoms. It also confirmed no overlap between the upper
 bank and the lower road or barriers in the affected area.
 
-The build includes 24 open garage bays, race control, a service hall, a covered
-main grandstand and nine smaller stands, a start gantry, grid and pit boxes,
-braking boards, a 16-cabin Ferris wheel and 239 trees. The stands and buildings
-use recolored concrete and have no interior detailing or lights. Leave those
-for manual editing after a successful full save.
+The pit complex has rounded ends, an arched canopy with seven raised sections,
+two seating terraces, race control, 24 open bays and 12 aligned pit boxes.
+A glazed bridge connects the centre house. An arched service hall, three
+infield buildings and a timing pylon complete the paddock. The main stand
+has tapered rows, a 17-mast roof and a separate glass suite. There are 23
+smaller seating sections, including a retained section at Spoon. All use
+recoloured concrete. Lights and interior detail are left for manual editing.
+The build also includes the start gantry, grid, braking boards, 16-cabin
+Ferris wheel and 222 trees.
 
 [Interactive preview](suzuka-3d-viewer.html) · [Overview](build-3d.png) ·
+[Spawn](build-spawn.png) · [Race control](build-race-control.png) ·
+[Garage bays](build-garage-bays.png) · [Centre house](build-centre-house.png) ·
+[Glass suite](build-grandstand-suite.png) · [Chicane stands](build-chicane-seats.png) ·
 [200R bank](build-200r-bank.png) · [View from the backstretch](build-backstretch.png) ·
 [Crossover](build-crossover.png) · [Pit buildings](build-pit-buildings.png) ·
 [Main grandstand](build-grandstand.png) · [Ferris wheel](build-wheel.png)
@@ -46,13 +59,13 @@ checkpoints and is not a patch that can be pasted onto the old layout.
 |---|---|---:|
 | 1 | Roads, edge markings and kerbs | 3,167 |
 | 2 | Gravel and green runoff | 4,213 |
-| 3 | Walls, bridge, grass terrain and pit base | 6,635 |
-| 4 | Pit buildings | 7,005 |
-| 5 | Grandstands | 8,332 |
-| 6 | Grid, pit boxes and gantry | 8,515 |
-| 7 | Braking boards | 8,749 |
-| 8 | Ferris wheel | 8,910 |
-| 9 | Trees | 9,388 |
+| 3 | Walls, bridge, terrain, spawn exit and pit base | 6,643 |
+| 4 | Pit and infield buildings | 7,299 |
+| 5 | Grandstands | 8,469 |
+| 6 | Grid, pit boxes and gantry | 8,652 |
+| 7 | Braking boards | 8,886 |
+| 8 | Ferris wheel | 9,047 |
+| 9 | Trees | 9,491 |
 
 The build ends below the prior 9,520/9,530 diagnostic counts. No filler objects
 were added to reach them. The older save failure remains unverified in-game;
@@ -63,9 +76,9 @@ completing a step confirms placement and count, not persistence.
 | Catalog or appearance | Parts |
 |---|---:|
 | `Others75` (road and pit; recolored, original material retained) | 1,404 |
-| Selected plain block, `Concrete` | 3,559 |
+| Selected plain block, `Concrete` | 3,654 |
 | Selected plain block, `SmoothPlastic` | 1,762 |
-| Selected plain block, `Grass` | 1,673 |
+| Selected plain block, `Grass` | 1,681 |
 | Selected plain block, `Sand` | 989 |
 
 **Sand is a material override, not a separate catalog object.** The builder
@@ -74,6 +87,10 @@ road and pit pavement. **Inspect catalog** shows the exact block selected for
 your session. Color and material overrides require Build Tools Plus.
 
 ## Geometry checks
+
+- The grass exit passed 48,117 height samples and 6,404 perimeter checks.
+  The maximum measured step was 0.01 stud. All 24 garage openings have
+  20 studs of clear width, 11.5 of height and 36 of depth.
 
 - 27,864 racing-lane and 3,459 pit-lane samples: no missing pavement. Largest
   overlap seam: 0.00771 stud on the track and 0.00546 stud in the pit lane.
@@ -152,7 +169,7 @@ The publishing directory is `Claris Track Project/suzuka`. Once those files
 have been pushed, this entry point loads its pinned release:
 
 ```lua
-loadstring(game:HttpGet("https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/suzuka/loader.lua"))()
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/suzuka/releases/e92f477f9ba6c5550bb3/loader.lua"))()
 ```
 
 Its optional modes are `"resume"`, `"checkpoint"` and `"diagnose"`. The prepared

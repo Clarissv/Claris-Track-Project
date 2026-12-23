@@ -4,6 +4,7 @@ import {accessor,encodePng,multiply,nodeMatrix,rasterize,readGlb,transform} from
 import {alignCenterline,KDTree,parseTrackCsv,transform2,unit} from './lib/track-geometry.mjs';
 import {sha} from './lib/reference.mjs';
 import {tidyLayout} from './tidy-layout.mjs';
+import {buildingMeshes,measureBuildings} from './building-reference.mjs';
 
 const here=new URL('./',import.meta.url),out=new URL('source/circuit/',here);
 const model=readGlb(process.argv[2]??new URL('GLB NEW/suzuka_circuit.glb',here));
@@ -14,7 +15,7 @@ const layers={road:/^gnd_road_\d+_road_common/,pit:/^gnd_pit_road_/,gravel:/^gnd
 const primitives=[];
 function visit(index,parent){
   const node=gltf.nodes[index],matrix=multiply(parent,nodeMatrix(node));
-  const role=Object.keys(layers).find(key=>layers[key].test(node.name));
+  const role=Object.keys(layers).find(key=>layers[key].test(node.name))??(buildingMeshes.test(node.name)?'architecture':undefined);
   if(role&&node.mesh!==undefined)for(const primitive of gltf.meshes[node.mesh].primitives){
     const positions=accessor(model,primitive.attributes.POSITION),indices=accessor(model,primitive.indices);
     for(let start=0;start<positions.length;start+=3){
@@ -114,6 +115,7 @@ for(const mesh of primitives)for(let start=0;start<mesh.positions.length;start+=
 const inventory=Object.fromEntries(Object.keys(layers).map(name=>[name,{...boundsOf(layer(name)),meshes:layer(name).length,
   triangles:layer(name).reduce((sum,mesh)=>sum+mesh.indices.length/3,0)}]));
 const landmarks=Object.fromEntries(['mainStand','garage','wheel'].map(name=>[name,inventory[name]]));
+const buildings=measureBuildings(primitives,sourceSha256);
 const reference={sourceLayout:'suzuka-circuit',sourceSha256,centerlineSha256:sha(csv),studsPerMetre,scale,heading,origin,alignment,route,landmarks};
 const points=tidyLayout(reference).points.slice(0,-1),pavement=sampler(layer('road')),sand=sampler(layer('gravel'));
 const records=[],gravel=[],tree=new KDTree(points.map(({pos},index)=>[pos[0],pos[2],index]));
@@ -178,7 +180,7 @@ for(const {pos} of points){
 }
 fs.mkdirSync(out,{recursive:true});
 fs.writeFileSync(new URL('alignment.png',out),encodePng(preview.nx,preview.nz,preview.pixels));
-for(const [name,data] of Object.entries({'suzuka-reference':reference,'glb-inventory':stats,'elevation-reference':elevation,
+for(const [name,data] of Object.entries({buildings,'suzuka-reference':reference,'glb-inventory':stats,'elevation-reference':elevation,
   'kerb-reference':{sourceSha256,method:'GLB gnd_ripple edge ribbons',ribbons,records:kerbs},
   'gravel-reference':{sourceSha256,method:'GLB gnd_sand_rough and gnd_sand_smooth cross sections',records:gravel}})){
   fs.writeFileSync(new URL(`${name}.json`,out),JSON.stringify(data));

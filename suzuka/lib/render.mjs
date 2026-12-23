@@ -11,6 +11,7 @@ export function previewParts(plan) {
   return parts;
 }
 export function render(plan,width=1400,height=900,view={}) {
+  if(view.antialias){width*=2;height*=2;}
   const parts=previewParts(plan),palette=plan.meta.palette;
   const right=view.right??(view.top?[1,0,0]:[Math.SQRT1_2,0,-Math.SQRT1_2]),up=view.up??(view.top?[0,0,-1]:[-0.353553,0.866025,-0.353553]),forward=view.forward??(view.top?[0,1,0]:[0.612372,0.5,0.612372]);
   const projected=parts.map(p=>boxCorners(p).map(v=>[dot(v,right),dot(v,up),dot(v,forward)]));
@@ -25,7 +26,8 @@ export function render(plan,width=1400,height=900,view={}) {
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++) {
       const wa=((b[1]-c[1])*(x+.5-c[0])+(c[0]-b[0])*(y+.5-c[1]))/den,wb=((c[1]-a[1])*(x+.5-c[0])+(a[0]-c[0])*(y+.5-c[1]))/den,wc=1-wa-wb;
       if(Math.min(wa,wb,wc)<-1e-7)continue;
-      const d=wa*a[2]+wb*b[2]+wc*c[2],at=y*width+x;if(d<=depths[at])continue;depths[at]=d;pixels.set([...color,255],at*4);
+      const d=wa*a[2]+wb*b[2]+wc*c[2],at=y*width+x;if(d<=depths[at])continue;depths[at]=d;
+      pixels[at*4]=color[0];pixels[at*4+1]=color[1];pixels[at*4+2]=color[2];
     }
   }
   projected.forEach((box,i)=> {
@@ -35,7 +37,16 @@ export function render(plan,width=1400,height=900,view={}) {
       triangle(vertices[face[0]],vertices[face[1]],vertices[face[2]],color);triangle(vertices[face[0]],vertices[face[2]],vertices[face[3]],color);
     }
   });
-  return encodePng(width,height,pixels);
+  if(!view.antialias)return encodePng(width,height,pixels);
+  const output=Buffer.alloc(width*height);
+  for(let row=0;row<height;row+=2)for(let column=0;column<width;column+=2){
+    const start=4*(row*width+column),target=row*width+column*2;
+    for(let channel=0;channel<4;channel++){
+      const index=start+channel,below=index+4*width;
+      output[target+channel]=Math.round((pixels[index]+pixels[index+4]+pixels[below]+pixels[below+4])/4);
+    }
+  }
+  return encodePng(width/2,height/2,output);
 }
 export function writeArtifacts(directory,plan) {
   fs.writeFileSync(path.join(directory,'build-3d.png'),render(plan));

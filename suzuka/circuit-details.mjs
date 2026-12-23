@@ -40,7 +40,7 @@ const strokes={
   K:[[-2,3,-2,-3],[-2,0,2,3],[-2,0,2,-3]],A:[[-2,-3,0,3],[0,3,2,-3],[-1.35,-1,1.35,-1]],
   1:[[0,3,0,-3],[-1.6,1.7,0,3]],0:[[-2,3,2,3],[2,3,2,-3],[2,-3,-2,-3],[-2,-3,-2,3]]
 };
-function label({beam},text,across,height,depth,size,finish){
+export function label({beam},text,across,height,depth,size,finish){
   for(const [index,glyph] of [...text].entries()){
     const middle=across+(index-(text.length-1)/2)*6.5*size;
     for(const [left,bottom,right,top] of strokes[glyph==='5'?'S':glyph]){
@@ -66,8 +66,8 @@ function paint(plan,frame){
     const across=meta.pitBase.edgeX-11;
     return frame('pitPaint',[across,topHeight(slab,across,north),north],east,boxBasis(slab).up);
   };
-  for(let team=0;team<garage.bays/2;team++){
-    const north=garage.origin[2]+(team*2+1-garage.bays/2)*garage.bayPitch/Math.hypot(1,garage.grade);
+  for(const [start,end] of garage.pairs){
+    const north=garage.origin[2]+(start+end)/2/Math.hypot(1,garage.grade);
     const stall=pitFrame(north);
     for(const side of [-1,1])stall.box(side*5.5,.044,0,.48,.04,18,'ivory');
     stall.box(0,.044,9.35,11.48,.04,.7,'sun');
@@ -174,6 +174,15 @@ function observationWheel(frame,ground){
   return {base,center:point(0,height,0),radius,cabins:sections/2};
 }
 
+export function blocksView(stands,eastward,north,reach){
+  return stands.some(({origin,right,length})=>{
+    const across=eastward-origin[0],along=north-origin[2];
+    const depth=across*right[0]+along*right[2];
+    const station=along*right[0]-across*right[2];
+    return depth<reach&&depth>-120-reach&&Math.abs(station)<length/2+reach;
+  });
+}
+
 function landscape(plan,frame,ground){
   const {meta,parts,centerline}=plan,trees=[];
   const protectedGroups=['asphalt','pitLane','curbs','gravel','runoff','barriers','grandstands','pitBuildings','wheel','brakeBoards'];
@@ -182,6 +191,7 @@ function landscape(plan,frame,ground){
     return {part,radius:Math.hypot(...part.slice(3,6))/2};
   });
   const anchor=meta.placementAnchor.position;
+  const stands=meta.structures.filter(site=>site.group==='grandstands');
   let state=2001;
   const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
   const sites=[
@@ -200,6 +210,7 @@ function landscape(plan,frame,ground){
       const height=ground(eastward,north),width=14+random()*12,reach=width*.72;
       if(!Number.isFinite(height)||Math.abs(height-roadHeight)>26)continue;
       if(Math.max(Math.abs(anchor[0]-eastward),Math.abs(anchor[2]-north))<202+reach)continue;
+      if(blocksView(stands,eastward,north,reach))continue;
       if(trees.some(tree=>Math.hypot(tree.eastward-eastward,tree.north-north)<(tree.width+width)*.64))continue;
       const domain={center:[eastward,north],halfSize:reach+6};
       if(exclusions.some(({part,radius})=>Math.abs(part[0]-eastward)<radius+domain.halfSize&&

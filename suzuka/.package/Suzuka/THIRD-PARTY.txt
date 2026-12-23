@@ -9,8 +9,10 @@ https://sketchfab.com/amogusstrikesback2
 Licensed CC BY 4.0: https://creativecommons.org/licenses/by/4.0/
 SHA256 83b511cd06f56ca61f4efdb8aa80b5008ee48c09d2d09c2225c4c5f00d2f419e.
 The adaptation registers the CSV to the GLB pavement, fits slopes to sampled
-heights, traces kerbs and gravel, and rebuilds the terrain and landmark
-exteriors as simplified, recolored blocks. No year is given in the GLB metadata.
+heights and traces kerbs and gravel. The pit canopy, rounded ends, grandstand
+rows, roof masts, centre house, bridge and infield exteriors are adapted from
+mesh measurements as simplified, recolored blocks. The full layout is lowered
+80 studs for spawn access. The GLB metadata gives no year.
 
 Legacy 2001 reference (kept for low-spawn and earlier releases): user-supplied
 suzukibananini.glb, named Suzuka 2001.
