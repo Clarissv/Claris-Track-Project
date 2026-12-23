@@ -6,13 +6,17 @@
 <style>
   *{box-sizing:border-box}body{margin:0;background:#151d26;color:#e9eef4;font:15px system-ui,sans-serif;overflow:hidden}
   canvas{display:block;width:100vw;height:100vh;touch-action:none}
-  aside{position:absolute;top:24px;left:24px;background:#17222ce8;border:1px solid #445161;border-radius:12px;padding:20px;max-width:340px;box-shadow:0 8px 36px #0004}
+  aside{position:absolute;top:24px;left:24px;background:#17222ce8;border:1px solid #445161;border-radius:12px;padding:20px;max-width:340px;max-height:calc(100vh - 48px);overflow:auto;box-shadow:0 8px 36px #0004}
   h1{font-size:23px;margin:0 0 7px}p{color:#bac8d8;line-height:1.5;margin:9px 0}small{color:#93a7bb;display:block;line-height:1.6}
   button{border:1px solid #537085;background:#263f50;color:white;padding:9px 13px;border-radius:6px;cursor:pointer;margin:8px 5px 10px 0}button:hover{background:#36556b}
   #error{position:absolute;bottom:24px;left:24px;color:#ffc79c}
 </style>
 <canvas id="view"></canvas>
-<aside><h1>Suzuka with terrain in 3D</h1><p id="stats"></p><button id="overview">Overview</button><button id="detail">Main straight</button><button id="startpoint">Standing point</button><button id="crossover">Crossover</button><button id="pitentry">Pit entry</button><button id="pitbase">Pit building base</button><button id="firstcorner">First corner</button><button id="snake">Snake</button><button id="degner">Degner</button><button id="200r">200R</button><button id="130r">130R</button><button id="hairpin">Hairpin</button><button id="spoon">Spoon</button><button id="chicane">Chicane</button><small>Drag to orbit · Scroll to zoom<br>Right-drag or Shift-drag to pan</small><p>Suzuka 2001 with connected asphalt ramps, one pit-entry curve, a 16-stud pit lane and an 80-stud-wide base beside it for pit buildings, model-traced kerbs, gravel, barriers and a supported crossover.</p><p>The red marker shows your clear starting square. Drag the model to inspect the crossover and pit.</p></aside>
+<aside><h1>Suzuka 2001</h1><p id="stats"></p>
+<button id="overview">Overview</button><button id="detail">Main straight</button><button id="startpoint">Standing point</button>
+<div id="buildings" hidden><button id="garages">Garages</button><button id="control">Race control</button><button id="stand">Grandstand</button></div>
+<button id="crossover">Crossover</button><button id="pitentry">Pit entry</button><button id="pitbase">Pit complex</button><button id="firstcorner">First corner</button><button id="snake">Snake</button><button id="degner">Degner</button><button id="200r">200R</button><button id="130r">130R</button><button id="hairpin">Hairpin</button><button id="spoon">Spoon</button><button id="chicane">Chicane</button>
+<small>Drag to orbit · Scroll to zoom<br>Right-drag or Shift-drag to pan</small><p>The red marker shows your clear starting square.</p></aside>
 <div id="error"></div>
 <div style="position:absolute;right:24px;top:24px;background:#17222ce8;border:1px solid #445161;border-radius:8px;padding:12px"><label><input id="reference" type="checkbox"> GLB road heights (yellow)</label><br><a href="elevation-profile.svg" target="_blank" style="color:#b9dce5;line-height:2">Compare elevation profiles</a></div>
 <script>
@@ -43,7 +47,7 @@ const ground=[(bounds.min[0]+bounds.max[0])/2,-(PLAN.meta.settings?.groundCleara
 const visible=[...PLAN.parts];
 if(PLAN.meta.placementAnchor){const p=PLAN.meta.placementAnchor.position;visible.push([p[0],(PLAN.meta.placementAnchor.roadHeight??0)+2,p[2],8,4,8,9,1,0,0,0,1,0]);}
 const originalCount=visible.length;
-for(let i=0;i<SOURCE_ELEVATION.length-1;i++){const a=SOURCE_ELEVATION[i],b=SOURCE_ELEVATION[i+1],axis=b.map((v,k)=>v-a[k]),length=Math.hypot(...axis),h=Math.hypot(axis[0],axis[2]);if(h<.0001)continue;const right=[axis[2]/h,0,-axis[0]/h],along=axis.map(v=>v/length),up=[-along[1]*right[2],along[2]*right[0]-along[0]*right[2],along[1]*right[0]];visible.push([...a.map((v,k)=>(v+b[k])/2+(k===1?.35:0)),1.4,.5,length+.3,10,...right,...up]);}
+for(let i=0;i<SOURCE_ELEVATION.length-1;i++){const a=SOURCE_ELEVATION[i],b=SOURCE_ELEVATION[i+1],axis=b.map((v,k)=>v-a[k]),length=Math.hypot(...axis),h=Math.hypot(axis[0],axis[2]);if(h<.0001)continue;const right=[axis[2]/h,0,-axis[0]/h],along=axis.map(v=>v/length),up=[-along[1]*right[2],along[2]*right[0]-along[0]*right[2],along[1]*right[0]];visible.push([...a.map((v,k)=>(v+b[k])/2+(k===1?.35:0)),1.4,.5,length+.3,PLAN.meta.palette.length+1,...right,...up]);}
 const viewerPalette=[...PLAN.meta.palette,{rgb:[255,213,45]}],data=new Float32Array(visible.length*15);
 visible.forEach((p,i)=>data.set([...p.slice(0,6),...viewerPalette[p[6]-1].rgb.map(c=>c/255),...p.slice(7,13)],i*15));
 const instances=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,instances);gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);
@@ -65,11 +69,22 @@ canvas.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-
 canvas.onpointerup=()=>drag=null;canvas.onpointercancel=()=>drag=null;canvas.oncontextmenu=e=>e.preventDefault();
 canvas.addEventListener('wheel',e=>{e.preventDefault();distance=Math.max(10,Math.min(10000,distance*Math.exp(e.deltaY*.001)));draw();},{passive:false});
 document.getElementById('overview').onclick=()=>{target=[...center];distance=span;yaw=Math.PI/4;pitch=.48;draw();};
-document.getElementById('detail').onclick=()=>{target=PLAN.centerline[60*8].slice(0,3);distance=950*(PLAN.meta.outputScale??1);yaw=Math.PI/4;pitch=.42;draw();};
+document.getElementById('detail').onclick=()=>{target=PLAN.centerline[48*8].slice(0,3);distance=890;yaw=2.74;pitch=.64;draw();};
 document.getElementById('startpoint').onclick=()=>{target=[...(PLAN.meta.placementAnchor?.position??PLAN.centerline[0].slice(0,3))];distance=500;yaw=Math.PI/4;pitch=.7;draw();};
 document.getElementById('crossover').onclick=()=>{target=PLAN.parts[PLAN.meta.bridge.pairs[0].lower].slice(0,3);distance=450;yaw=Math.PI/4;pitch=.2;draw();};
 document.getElementById('pitentry').onclick=()=>{target=PLAN.centerline[PLAN.meta.pitLayout.entryBranchMainIndex].slice(0,3);distance=850;yaw=0;pitch=1.45;draw();};
-document.getElementById('pitbase').onclick=()=>{const b=PLAN.meta.pitBase,p=PLAN.meta.pitPoints[Math.floor((b.startIndex+b.endIndex)/2)].pos;target=[b.edgeX-35,p[1],p[2]];distance=1350;yaw=-Math.PI/2;pitch=1.1;draw();};
+document.getElementById('pitbase').onclick=()=>{const b=PLAN.meta.pitBase,p=PLAN.meta.pitPoints[Math.floor((b.startIndex+b.endIndex)/2)].pos;target=[b.edgeX-35,p[1],p[2]];distance=990;yaw=1.8;pitch=.72;draw();};
+if(PLAN.meta.structures){
+  document.getElementById('buildings').hidden=false;
+  for(const [id,name,offset,rise,zoom,angle,tilt] of [
+    ['garages','Pit garages',0,12,112,2.12,.14],
+    ['control','Race control and podium',0,26,125,1.32,.15],
+    ['stand','Main grandstand',40,24,173,-1.26,.17]
+  ])document.getElementById(id).onclick=()=>{
+    const origin=PLAN.meta.structures.find(site=>site.name===name).origin;
+    target=[origin[0]+offset,origin[1]+rise,origin[2]];distance=zoom;yaw=angle;pitch=tilt;draw();
+  };
+}
 for(const [name,row,span] of [['firstcorner',165,1200],['snake',280,1400],['degner',488,1200],['200r',712,800],['130r',1017,1400],['hairpin',579,1000],['spoon',790,1400],['chicane',1094,650]])document.getElementById(name).onclick=()=>{target=PLAN.centerline[row*8].slice(0,3);distance=span;yaw=0;pitch=1.45;draw();};
 window.onresize=draw;draw();
 </script>

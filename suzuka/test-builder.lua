@@ -551,7 +551,7 @@ api.Config.SaveObjectLimit = 1
 ok = pcall(api.Build)
 assert(not ok and #calls == 0, "A confirmed save cap must stop placement before an unsavable build")
 api = fresh()
-placedCountOverride = function() return 10999 end
+placedCountOverride = function() return api.Config.ServerObjectLimit - 1 end
 ok = pcall(api.Build)
 assert(not ok and #calls == 0, "Server count must include streamed-out objects rather than just loaded children")
 api = fresh()

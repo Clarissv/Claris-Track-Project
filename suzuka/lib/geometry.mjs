@@ -57,7 +57,7 @@ export function adaptiveSegments(points,maxLength=24,tolerance=0.07,maxTurn=Infi
   while(i<points.length-1) {
     let last=i+1;
     for(let j=i+2;j<points.length;j++) {
-      if(points[i].surfacePlane && points[j-1].surfacePlane.id!==points[i].surfacePlane.id)break;
+      if(points[i].surfacePlane?.id!==points[j-1].surfacePlane?.id)break;
       const a=points[i],b=points[j],axis=sub(b.pos,a.pos),length=Math.hypot(...axis);
       if(length>maxLength)break;
       const direction=unit(axis);let error=0,widthVariation=0,bankVariation=0;

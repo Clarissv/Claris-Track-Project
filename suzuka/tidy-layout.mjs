@@ -25,7 +25,28 @@ export function tidyLayout(reference){
   const points=[];for(let i=0;i<raw.length;i++)for(let j=0;j<8;j++){const a=raw[i],b=raw[(i+1)%raw.length],t=j/8;points.push({pos:catmull(raw[(i+raw.length-1)%raw.length].pos,a.pos,b.pos,raw[(i+2)%raw.length].pos,t),wr:22,wl:22,bank:a.bank+(b.bank-a.bank)*t});}finishPoints(points);
   return {points,meta:{method:'Clean CSV route with a straight main straight and a GLB-aligned main chicane',mainStraightRanges:[[0,127*8],[1151*8,points.length-1]],chicaneRange:[1065*8,1113*8],chicaneNativeAnchors:nativeChicane,constantRoadWidthStuds:44}};
 }
-export function pitLayout(main,reference){
+function fitPitStraight(points,start,end){
+  const knots=[start,start+64,start+144,end-144,end];
+  const bank=points[(start+end)>>1].bank;
+  for(let index=start-24;index<=end+24;index++){
+    const weight=1-Math.max(0,start-index,index-end)/24;
+    points[index].bank+=(bank-points[index].bank)*weight;
+  }
+  finishPoints(points,false);
+  for(const [section,first] of knots.slice(0,-1).entries()){
+    const last=knots[section+1],origin=points[first].pos,target=points[last].pos;
+    const slope=(target[1]-origin[1])/(target[2]-origin[2]);
+    const plane={id:section,x:origin[0],height:origin[1],z:origin[2],gx:bank,gz:slope};
+    for(let index=first;index<last;index++){
+      const point=points[index];
+      point.pos[1]=origin[1]+slope*(point.pos[2]-origin[2]);
+      point.surfacePlane=plane;
+      point.normal=unit([-bank,1,-slope]);
+      point.right=unit([1,bank,0]);
+    }
+  }
+}
+export function pitLayout(main,reference,compact=false){
   const entry=1117*8,blendEnd=1151*8,exit=100*8,n=main.length-1,entryLength=main[blendEnd].s-main[entry].s,exitStart=main[80*8].s,exitLength=main[exit].s-exitStart,separation=(501.1269-480)*reference.realScale;
   const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*t*(10+t*(-15+6*t));};
   const nearest=(x,z)=>{let best=0,d=Infinity;for(let i=0;i<main.length-1;i++){const p=main[i].pos,v=(p[0]-x)**2+(p[2]-z)**2;if(v<d){d=v;best=i;}}return main[best];};
@@ -48,6 +69,7 @@ export function pitLayout(main,reference){
   finishPoints(filtered,false);
   const straightStartIndex=blendEnd-entry,taperStuds=40,straightS=filtered[straightStartIndex].s,exitS=filtered[mergeStartIndex].s;
   for(const [i,p] of filtered.entries()){const width=i<=straightStartIndex?16+5*(1-ease((p.s-straightS+taperStuds)/taperStuds)):i>=mergeStartIndex?16+5*ease((p.s-exitS)/taperStuds):16;p.wr=width/2;p.wl=width/2;}
+  if(compact)fitPitStraight(filtered,straightStartIndex,mergeStartIndex);
   const branchIndex=filtered.findIndex((p,i)=>{const q=main[(entry+i)%n];return Math.hypot(p.pos[0]-q.pos[0],p.pos[2]-q.pos[2])>22-p.wr;});
   return {points:filtered,meta:{widthStuds:16,entryWidthStuds:21,exitWidthStuds:21,widthTaperStuds:taperStuds,entryMainIndex:entry,entryBranchMainIndex:entry+branchIndex,entryBlendEndMainIndex:blendEnd,exitMainIndex:exit,entryBlendLengthStuds:entryLength,separationStuds:separation,straightStartIndex,exitStartIndex:mergeStartIndex,entryNativeControls:[controls.map(p=>[p[0]/reference.realScale+reference.center[0],p[1]/reference.realScale+reference.center[2]])],method:'Single quintic pit-entry curve following fix/pit-entry-single-curve.png; 21-stud entry/exit taper into a 16-stud pit lane'}};
 }

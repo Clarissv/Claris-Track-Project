@@ -13,5 +13,13 @@ const context={document:{getElementById:element},innerWidth:1600,innerHeight:110
 assert.equal(draws.at(-1),plan.parts.length+1);element('reference').checked=true;element('reference').onchange();assert.equal(draws.at(-1),plan.parts.length+1+Math.ceil((plan.centerline.length-1)/8));element('reference').checked=false;element('pitentry').onclick();assert.equal(draws.at(-1),plan.parts.length+1);
 if(process.argv.includes('--reference-page'))fs.writeFileSync(new URL('browser-reference-check.html',here),html.replace('window.onresize=draw;draw();',"window.onresize=draw;draw();document.getElementById('reference').checked=true;document.getElementById('snake').onclick();"));
 element('pitbase').onclick();assert.equal(draws.at(-1),plan.parts.length+1);
+if(plan.meta.structures){
+  assert.equal(element('buildings').hidden,false);
+  for(const id of ['garages','control','stand']){
+    element(id).onclick();
+    assert.equal(draws.at(-1),plan.parts.length+1);
+    assert.ok(vm.runInContext('target.every(Number.isFinite)',context));
+  }
+}
 if(process.argv.includes('--reference-page'))fs.writeFileSync(new URL('browser-pit-base-check.html',here),html.replace('window.onresize=draw;draw();',"window.onresize=draw;draw();document.getElementById('pitbase').onclick();"));
 console.log(JSON.stringify({release:manifest.version,parts:plan.parts.length,releaseHashes:'passed',runtimeMatchesPlan:true,previewAndReferenceToggle:'passed'}));

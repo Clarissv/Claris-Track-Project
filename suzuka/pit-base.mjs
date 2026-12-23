@@ -20,16 +20,18 @@ export function addPitBase(plan){
     const index=parts.length;parts.push(slab);meta.groups.terrain.push(index);
     spans.push({index,start:a,end:b,roadIndex:road.index});
     const support=[...slab];support[6]=5;support[1]-=.602;
-    supports.push(solidToDatum(support,.25));
+    const verticalDrop=Math.abs(support[12])*support[5];
+    supports.push(solidToDatum(support,meta.heightProfile ? .25 : .261+verticalDrop));
   }
   // Blend the flat apron back to the banked recovery grass over forty studs
   // at each end. Subdivide the changing bank so these are smooth ramps.
   const roadSample=collisionSampler(meta.groups.pitLane.map(i=>parts[i]));
   for(const [join,direction] of [[start,-1],[end,1]]){
     const far=join+direction*24,lo=Math.min(join,far),hi=Math.max(join,far);
-    for(let k=lo;k<hi;k+=6)for(let d0=0;d0<width;d0+=10){
+    const stride=meta.heightProfile?6:4;
+    for(let k=lo;k<hi;k+=stride)for(let d0=0;d0<width;d0+=10){
       const samples=[];
-      for(const i of [k,k+3,k+6])for(const d of [d0,d0+5,d0+10]){
+      for(const i of [k,k+stride/2,k+stride])for(const d of [d0,d0+5,d0+10]){
         const q=meta.pitPoints[i],r=q.right,h=Math.hypot(r[0],r[2]);
         const x=q.pos[0]-r[0]/h*(q.wl+d),z=q.pos[2]-r[2]/h*(q.wl+d);
         const blend=Math.abs(i-join)/24,edgeY=roadSample(q.pos[0]-r[0]/h*q.wl,q.pos[2]-r[2]/h*q.wl);
@@ -38,7 +40,7 @@ export function addPitBase(plan){
       }
       const fit=fitGrid(samples,[1,0,0],5),index=parts.length;
       const fitted=constrainSurfaces({parts:[...slabsFor(spans,parts),...meta.groups.pitLane.map(i=>parts[i])]},[fit.part],.008,false,true);
-      parts.push(fitted.parts[0]);meta.groups.terrain.push(index);transitions.push({index,start:k,end:k+6,side:-1,kind:'pit',fitErrorStuds:fit.error});
+      parts.push(fitted.parts[0]);meta.groups.terrain.push(index);transitions.push({index,start:k,end:k+stride,side:-1,kind:'pit',fitErrorStuds:fit.error});
     }
   }
   const newIds=new Set([...spans,...transitions].map(s=>s.index));
@@ -61,7 +63,7 @@ const slabsFor=(spans,parts)=>spans.map(s=>parts[s.index]);
 export function verifyPitBase(plan){
   const {parts,meta}=plan,base=meta.pitBase;assert.ok(base,'Pit building base is missing');
   const slabs=base.spans.map(s=>parts[s.index]),sample=collisionSampler(slabs),lane=collisionSampler(meta.groups.pitLane.map(i=>parts[i]));
-  const excluded=new Set([...base.spans.map(s=>s.index),...meta.nonCollidingPartIndices]);
+  const excluded=new Set([...base.spans.map(s=>s.index),...meta.nonCollidingPartIndices,...(meta.groups.pitBuildings??[])]);
   const others=parts.filter((_,i)=>!excluded.has(i));
   const buildingSlabs=slabs.map(p=>{const q=[...p];q[0]-=.05;q[3]-=.1;return q;});
   const clear=clearanceAudit({parts:buildingSlabs},others,0,false,true);
@@ -72,7 +74,7 @@ export function verifyPitBase(plan){
     const vertices=overlapVertices(connected[i],connected[j]);if(vertices.length)transitionPairs++;
     for(const [x,z] of vertices)transitionStep=Math.max(transitionStep,Math.abs(topHeight(connected[i],x,z)-topHeight(connected[j],x,z)));
   }
-  assert.ok(transitionStep<.06,'A garage-base grass transition has an exposed lip');
+  assert.ok(transitionStep<.06,`A garage-base grass transition has an exposed lip: ${transitionStep}`);
   let samples=0,maxLaneStep=0,maxCrossSlope=0;
   const z0=meta.pitPoints[base.startIndex].pos[2],z1=meta.pitPoints[base.endIndex].pos[2];
   for(let z=z0;z<=z1;z+=.5){

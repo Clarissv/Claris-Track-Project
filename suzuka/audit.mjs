@@ -6,6 +6,8 @@ import {dot,cross} from './lib/track-geometry.mjs';
 import {intersectsDomain} from './lib/domain.mjs';
 import {verifyRunoff} from './audit-runoff.mjs';
 import {verifyPitBase} from './pit-base.mjs';
+import {verifyBuildings} from './audit-buildings.mjs';
+import {checkBudget} from './budget.mjs';
 const here=new URL(process.env.SUZUKA_LOW_SPAWN==='1'?'./low-spawn/':'./',import.meta.url),plan=JSON.parse(fs.readFileSync(new URL('suzuka-plan.json',here))),{parts,meta,centerline}=plan;
 const cells=new Map(),cell=64;for(const index of [...meta.groups.asphalt,...meta.groups.pitLane,...meta.groups.curbs,...meta.groups.terrain,...meta.groups.runoff,...meta.groups.gravel,...(meta.groups.barriers??[]),...(meta.groups.bridgeDeck??[])]){const p=parts[index],corners=boxCorners(p),xs=corners.map(p=>p[0]),zs=corners.map(p=>p[2]);for(let x=Math.floor(Math.min(...xs)/cell);x<=Math.floor(Math.max(...xs)/cell);x++)for(let z=Math.floor(Math.min(...zs)/cell);z<=Math.floor(Math.max(...zs)/cell);z++){const k=`${x}:${z}`;if(!cells.has(k))cells.set(k,[]);cells.get(k).push(index);}}
 const road=new Set([...meta.groups.asphalt,...meta.groups.pitLane]),hits=(x,z,y)=>{const result=[];for(const i of cells.get(`${Math.floor(x/cell)}:${Math.floor(z/cell)}`)??[]){const p=parts[i];if(inFootprint(p,[x,z])){const h=topHeight(p,x,z);if(Math.abs(h-y)<10)result.push({index:i,height:h});}}return result;};
@@ -67,4 +69,13 @@ fs.writeFileSync(new URL('driving-audit.json',here),JSON.stringify(report,null,2
 for(const p of parts){assert.equal(p.length,13);assert.ok(p.every(Number.isFinite));assert.ok(p.slice(3,6).every(n=>n>=.001&&n<=2048));const b=boxBasis(p);assert.ok(Math.abs(dot(b.right,b.up))<.002);}
 const anchor=meta.placementAnchor.position;assert.ok(!parts.some(p=>intersectsDomain(p,{center:[anchor[0],anchor[2]],halfSize:200,guard:0})),'Starting square is obstructed');
 report.runoff=verifyRunoff(plan);report.pitBase=verifyPitBase(plan);fs.writeFileSync(new URL('driving-audit.json',here),JSON.stringify(report,null,2));
-assert.ok(parts.length+1<9000);assert.ok(meta.terrain.clearanceAudit.maxProtrusionStuds<=0);console.log('Suzuka geometry, runoff transitions and road coverage checks passed.');
+checkBudget(plan);
+assert.equal(meta.partCount,parts.length);
+assert.equal(meta.terrain.totalWithExistingGrass,parts.length+1);
+if(!meta.heightProfile){
+  report.buildings=verifyBuildings(plan);
+  assert.deepEqual(report.buildings,meta.buildingAudit);
+  assert.ok(report.roadJoins.maxPitchChangeDegrees<.58&&report.pitJoins.maxPitchChangeDegrees<.58,'Excessive grade change');
+  fs.writeFileSync(new URL('driving-audit.json',here),JSON.stringify(report,null,2));
+}
+assert.ok(meta.terrain.clearanceAudit.maxProtrusionStuds<=0);console.log('Suzuka geometry, runoff transitions and road coverage checks passed.');

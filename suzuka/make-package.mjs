@@ -1,7 +1,9 @@
 import fs from 'node:fs';
 import crypto from 'node:crypto';
+import {checkBudget} from './budget.mjs';
 const low=process.env.SUZUKA_LOW_SPAWN==='1',sourceHere=new URL('./',import.meta.url),here=new URL(low?'./low-spawn/':'./',import.meta.url),read=name=>fs.readFileSync(new URL(name,fs.existsSync(new URL(name,here))?here:sourceHere)),plan=JSON.parse(read('suzuka-plan.json'));
-const adapt=text=>low?text.replaceAll('Suzuka/','SuzukaLow/').replaceAll('suzuka-jakarta-checkpoint.json','suzuka-low-spawn-jakarta-checkpoint.json'):text;
+checkBudget(plan);
+const adapt=text=>low?text.replaceAll('Suzuka/','SuzukaLow/').replaceAll('suzuka-jakarta-checkpoint.json','suzuka-low-spawn-jakarta-checkpoint.json').replace('MaxObjects = 19999','MaxObjects = 8998').replace('ServerObjectLimit = 20000','ServerObjectLimit = 10000'):text;
 const builder=adapt(read('builder-template.luau').toString().replace('-- GENERATED_DATA',()=>read('plan-loader.luau').toString()));fs.writeFileSync(new URL('suzuka-builder.lua',here),builder);fs.writeFileSync(new URL('suzuka-run.lua',here),adapt(read('launcher-template.luau').toString()));
 fs.writeFileSync(new URL('suzuka-moderator-run.lua',here),adapt(read('moderator-launcher-template.luau').toString()));
 for(const name of ['suzuka-checkpoint.lua','suzuka-diagnose.lua'])if(low)fs.writeFileSync(new URL(name,here),adapt(fs.readFileSync(new URL(name,sourceHere)).toString()));

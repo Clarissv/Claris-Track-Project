@@ -5,6 +5,7 @@ import {constrainSurfaces,clearanceAudit} from './lib/bulk-terrain.mjs';
 import {carveTerrain} from './lib/domain.mjs';
 import {auditRunoff} from './audit-runoff.mjs';
 import {compactRunoff} from './compact-runoff.mjs';
+import {checkBudget} from './budget.mjs';
 const lerp=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 function distance(poly,x,z){let positive=true,negative=true,best=Infinity;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b[0]-a[0],dz=b[1]-a[1],c=dx*(z-a[1])-dz*(x-a[0]);positive&&=c>=-1e-6;negative&&=c<=1e-6;const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz)));best=Math.min(best,Math.hypot(x-a[0]-t*dx,z-a[1]-t*dz));}return positive||negative?0:best;}
 export function fitGrid(samples,right,color){const mean=[0,1,2].map(k=>samples.reduce((s,p)=>s+p[k],0)/samples.length);let xx=0,xz=0,zz=0,xy=0,zy=0;for(const p of samples){const x=p[0]-mean[0],z=p[2]-mean[2],y=p[1]-mean[1];xx+=x*x;xz+=x*z;zz+=z*z;xy+=x*y;zy+=z*y;}const det=xx*zz-xz*xz,gx=det>1e-12?(xy*zz-zy*xz)/det:0,gz=det>1e-12?(zy*xx-xy*xz)/det:0,up=unit([-gx,1,-gz]),r=unit([right[0],gx*right[0]+gz*right[2],right[2]]),back=cross(r,up);let width=0,length=0,error=0;
@@ -37,7 +38,7 @@ export function smoothRunoff(plan){const {parts,meta}=plan,before=auditRunoff(pl
   const bulkIds=meta.groups.terrain.filter(i=>!meta.terrain.recoveryPartIndices.includes(i)),bulkFit=constrainSurfaces({parts:[...sand,...greenIds.map(i=>parts[i])]},bulkIds.map(i=>parts[i]),.008,false,true);bulkIds.forEach((id,i)=>parts[id]=bulkFit.parts[i]);
   meta.terrain.clearanceAudit=clearanceAudit({parts:roads.map(s=>s.part)},bulkIds.map(i=>parts[i]),.008,false,true);meta.partCount=parts.length;meta.groupCounts=Object.fromEntries(Object.entries(meta.groups).map(([k,v])=>[k,v.length]));meta.runoffRecovery={before,after:auditRunoff(plan),grassSurfaceParts:recoverySpans.length,refittedApronParts:apronSpans.length};
   compactRunoff(plan);meta.runoffRecovery.after=auditRunoff(plan);meta.runoffRecovery.grassSurfaceParts=meta.terrain.recoveryPartIndices.length;
-  if(plan.parts.length+1>=9000)throw Error(`Runoff surfaces exceed 8999 total objects: ${plan.parts.length+1}`);return plan;
+  checkBudget(plan);return plan;
 }
 
 
