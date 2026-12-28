@@ -33,6 +33,10 @@ assert(httpLoader("continue")==existing and continuations==1 and #calls==beforeC
 existing.Unload();_G.SpaBuilder=nil
 local resumed=httpLoader("resume")
 assert(resumed.NextIndex==3 and resumed.ExpectedServerCount==8296 and #calls==beforeCalls,"HTTP resume must keep exact completed prefix")
-assert(downloaded[1]:match("clear%-start/compact/barriers/releases/"),"HTTP assets must be pinned to barriers release")
+local version=assert(downloaded[1]:match("^https://raw%.githubusercontent%.com/Clarissv/Claris%-Track%-Project/main/spa/barriers/releases/([a-f0-9]+)/"),"Expected a pinned Spa barrier release")
+assert(#version==20,"Expected a full release identifier")
+for _,url in ipairs(downloaded) do
+    assert(url:find("/spa/barriers/releases/"..version.."/",1,true),"All barrier operations must use the same release")
+end
 game.HttpGet,loadstring=originalHttp,originalLoad
 print("PASS: barrier HTTP loader reuses live progress, pins assets, saves/checkpoints/resumes separately")

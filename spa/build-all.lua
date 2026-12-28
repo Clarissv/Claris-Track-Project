@@ -1,15 +1,15 @@
--- One fresh-build entry point: road, terrain, grey concrete barriers, final save.
-local slot = tonumber((...)) or 3
-assert(slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4")
+-- One fresh-build entry point: road, terrain, perimeter and pit barriers, final save.
+local slot = tonumber((...))
+assert(slot and slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4")
 assert(game.PlaceId == 14005966837 and game:GetService("RunService"):IsClient(), "Run in Jakarta with Build Tools enabled")
 if _G.SpaFullBuild then
     _G.SpaFullBuild.Show()
     return _G.SpaFullBuild
 end
 assert(not _G.SpaBuilder and not _G.SpaBarriersBuilder, "This entry point starts a fresh build. Keep an existing builder and use its Build / Resume panel.")
-local ROAD_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/adce2e0c3ccec9c8b4cd/"
-local BARRIER_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/a3724b2e39350d084997/"
-local TOTAL_OBJECTS = 8617
+local ROAD_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/d24427d6ded2602e9bc4/"
+local BARRIER_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/ceb47a03008463adbe09/"
+local TOTAL_OBJECTS = 9187
 local function download(base, name)
     local done, ok, body = false, false, nil
     task.spawn(function() ok,body=pcall(function() return game:HttpGet(base..name) end);done=true end)

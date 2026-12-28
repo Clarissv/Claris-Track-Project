@@ -51,6 +51,7 @@ local function resetFull()
     manifest.InvokeServer=function() return {{name="Others75",guid="guid-road"},{name="Others68",guid="guid-road"}} end
 end
 resetFull()
+assert(not pcall(fullLoader) and not pcall(fullLoader,0) and not pcall(fullLoader,5) and #downloads==0 and #stageCalls==0,"A fresh build must require an explicit valid save slot")
 local all=fullLoader(3)
 assert(all.State=="complete" and #stageCalls==2 and stageCalls[1]=="road" and stageCalls[2]=="barriers","One load must complete both stages in order")
 assert(fullBarriers.AutoSave.lastSuccess.objectCount==all.TotalObjects,"Complete must include the final combined slot save")

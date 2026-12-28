@@ -7,7 +7,7 @@ end
 local isSlot = type(mode) == "number" or type(mode) == "string" and mode:match("^[1-4]$")
 if isSlot then mode = tonumber(mode); assert(mode and mode >= 1 and mode <= 4 and mode % 1 == 0, "Choose a save slot from 1 to 4") end
 assert(isSlot or mode == nil or mode == "build" or mode == "resume" or mode == "checkpoint" or mode == "diagnose" or mode == "autosave" or mode == "continue", "Spa-Francorchamps: expected build, resume, checkpoint, continue, diagnose, autosave or a save slot from 1 to 4")
-local BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/a3724b2e39350d084997/"
+local BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/ceb47a03008463adbe09/"
 local CHECKPOINT = "spa-barriers-jakarta-checkpoint.json"
 local function download(name)
     local url = BASE .. name

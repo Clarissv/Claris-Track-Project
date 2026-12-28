@@ -1,32 +1,58 @@
-import {catmull} from '../red-bull-ring/geometry.mjs';
 import {finishPoints} from '../red-bull-ring/reference.mjs';
-import {unit,sub} from '../red-bull-ring/track-geometry.mjs';
-import {smoothDrivingPoints} from '../red-bull-ring/smooth-surface.mjs';
+import {pitFrame,siteFrame} from './frames.mjs';
 
-export function userPit(reference,route){
-  const knots=route.path,points=[];
-  for(let i=0;i<knots.length-1;i++){
-    const count=Math.max(4,Math.ceil(Math.hypot(...sub(knots[i+1],knots[i]))/2));
-    for(let j=0;j<count;j++){const q=catmull(knots[Math.max(0,i-1)],knots[i],knots[i+1],knots[Math.min(knots.length-1,i+2)],j/count);points.push({pos:[q[0],0,q[1]],wr:9,wl:9,bank:0});}
+// Integrate a turn with a cosine ramp in curvature at either end. Linear
+// segments in the middle of the heading function are circular arcs. Solve
+// the scale from the transverse distance to the fast lane, so neither join
+// needs a final steering correction. The exit is integrated in reverse.
+function bend([u,v],heading,goal,{lead,easeIn:a,easeOut:b}) {
+  const delta=Math.atan2(Math.sin(goal-heading),Math.cos(goal-heading));
+  const area=1-(a+b)/2;
+  const ramp=(t,w)=>(t-w*Math.sin(Math.PI*t/w)/Math.PI)/2;
+  const turn=t=>t<a?ramp(t,a):t>1-b?area-ramp(1-t,b):t-a/2;
+  const angle=t=>heading+delta*turn(t)/area;
+  const from=[u+lead*Math.cos(heading),v+lead*Math.sin(heading)];
+  const chords=[],count=288;
+  let x=0,y=0;
+  for (let j=0; j<count; j++) {
+    const h=angle((j+.5)/count);
+    x+=Math.cos(h); y+=Math.sin(h);
+    chords.push([x,y]);
   }
-  points.push({pos:[knots.at(-1)[0],0,knots.at(-1)[1]],wr:9,wl:9,bank:0});
-  const entry=reference.points[route.entryMainIndex],end=reference.points[route.exitMainIndex];points[0].pos=[...entry.pos];
-  // Filter both horizontal axes using the same original distance parameter.
-  // Updating X before filtering Z introduces small steering kinks.
-  const original=structuredClone(points);
-  for(const axis of [0,2]){
-    const filtered=smoothDrivingPoints(original.map(p=>({...p,pos:[p.pos[0],p.pos[axis],p.pos[2]]})),{heightSigma:40,bankSigma:40,closed:false});
-    points.forEach((p,i)=>p.pos[axis]=filtered[i].pos[1]);
-  }
+  const scale=-from[1]/y, length=scale*count;
+  if (!(scale>0) || a+b>1) throw Error('Pit turn cannot reach the garage line');
+  const path=[];
+  for (let j=0; j<lead; j++) path.push([u+j*Math.cos(heading),v+j*Math.sin(heading)]);
+  path.push(from);
+  for (const [x,y] of chords) path.push([from[0]+x*scale,from[1]+y*scale]);
+  path.at(-1)[1]=0;
+  return {path,radius:length*area/Math.abs(delta)};
+}
+
+export function userPit(reference,route) {
+  const {garageAngle,intercept,site,widthStuds}=route;
+  const straightDirection=[-Math.cos(garageAngle),-Math.sin(garageAngle)];
+  const straightOrigin=siteFrame({pitLayout:{site}}).world(0,intercept);
+  const layout={site,straightDirection,straightOrigin};
+  const {local,world}=pitFrame({pitLayout:layout});
+  const curve=(config,sign)=>{
+    const i=4*config.csvRow, p=reference.points[i];
+    const [u,v]=local(p.pos), [x,y]=local(reference.points[i+sign].pos), [px,py]=local(reference.points[i-sign].pos);
+    const angle=Math.atan2(y-py,x-px), shift=(config.offsetStuds??0)*sign;
+    return bend([u-shift*Math.sin(angle),v+shift*Math.cos(angle)],angle,sign===1?0:Math.PI,config);
+  };
+  const entry=curve(route.entry,1), exit=curve(route.exit,-1);
+  const start=entry.path.at(-1)[0],end=exit.path.at(-1)[0], steps=Math.ceil(end-start);
+  const middle=Array.from({length:steps-1},(_,i)=>[start+(i+1)*(end-start)/steps,0]);
+  const coords=entry.path.concat(middle,exit.path.reverse());
+  const points=coords.map(([u,v])=>{
+    const [x,z]=world(u,v);
+    return {pos:[x,0,z],wr:widthStuds/2,wl:widthStuds/2,bank:0};
+  });
   finishPoints(points,false);
-  let distance=0,cut=points.length-1;
-  while(cut>4&&distance<350){distance+=Math.hypot(points[cut].pos[0]-points[cut-1].pos[0],points[cut].pos[2]-points[cut-1].pos[2]);cut--;}
-  const A=points[cut].pos,B=end.pos,u=unit([A[0]-points[cut-4].pos[0],0,A[2]-points[cut-4].pos[2]]),v=unit([-end.right[2],0,end.right[0]]),sign=Math.sign(u[0]*v[2]-u[2]*v[0]),radius=70;
-  const center=[B[0]-v[2]*radius*sign,B[2]+v[0]*radius*sign],P=[center[0]+u[2]*radius*sign,0,center[1]-u[0]*radius*sign],L=Math.hypot(P[0]-A[0],P[2]-A[2]),c1=A.map((x,k)=>x+u[k]*L/3),c2=P.map((x,k)=>x-u[k]*L/3),arc=[];
-  for(let i=0;i<40;i++){const t=i/40,w=1-t;arc.push({pos:A.map((x,k)=>w**3*x+3*w*w*t*c1[k]+3*w*t*t*c2[k]+t**3*P[k]),wr:9,wl:9,bank:0});}
-  let angle0=Math.atan2(P[2]-center[1],P[0]-center[0]),angle1=Math.atan2(B[2]-center[1],B[0]-center[0]);if(sign>0)while(angle1<angle0)angle1+=2*Math.PI;else while(angle1>angle0)angle1-=2*Math.PI;
-  for(let i=0;i<=160;i++){const angle=angle0+(angle1-angle0)*i/160;arc.push({pos:[center[0]+radius*Math.cos(angle),0,center[1]+radius*Math.sin(angle)],wr:9,wl:9,bank:0});}
-  arc.at(-1).pos=[...B];points.splice(cut,points.length-cut,...arc);finishPoints(points,false);
-  const coreStart=points.findIndex(p=>p.s>points.at(-1).s*.22),coreEnd=points.findIndex(p=>p.s>points.at(-1).s*.74);
-  return {points,route:{...route,path:undefined,planeStartMainIndex:1330*4,planeEndMainIndex:123*4,straightStartIndex:coreStart,straightEndIndex:coreEnd,exitCurveRadiusStuds:70,exitApproachLengthStuds:350,nativeMaterials:[84,60,75,46,61,59]}};
+  const straightStartIndex=entry.path.length-1;
+  return {points,route:{...layout,method:route.method,entryMainIndex:route.entry.csvRow*4,exitMainIndex:route.exit.csvRow*4,
+    straightStartIndex,straightEndIndex:straightStartIndex+steps,straightLengthStuds:end-start,
+    exitOffsetStuds:route.exit.offsetStuds,
+    entryCurveRadiusStuds:entry.radius,exitCurveRadiusStuds:exit.radius,garageAngle,widthStuds}};
 }

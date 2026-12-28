@@ -713,7 +713,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"asphalt",1,1869},{"edgeMarkings",1870,3905},{"curbs",3906,5413},{"sand",5414,5985},{"pitLane",5986,6058},{"pitMarkings",6059,6132},{"startFinish",6133,6133},{"terrain",6134,8518}}
+local AUTO_GROUPS = {{"asphalt",1,1085},{"pitLane",1086,1168},{"edgeMarkings",1169,2271},{"pitMarkings",2272,2339},{"curbs",2340,3406},{"startFinish",3407,3407},{"terrain",3408,6477},{"pitBuildings",6478,6995},{"mainStand",6996,7190},{"raidillonStand",7191,7376},{"gridPaint",7377,7492},{"pitPaint",7493,7607},{"carpet",7608,7826},{"gantry",7827,7875},{"distanceBoards",7876,8082}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do
@@ -814,7 +814,7 @@ function api.Build()
     assert(not ((_G.MonzaBuilder and _G.MonzaBuilder.State == "building") or (_G.MonzaTerrainBuilder and _G.MonzaTerrainBuilder.State == "building")), "Pause the Monza builder before building Spa-Francorchamps")
     assert(not (_G.SpaLegacyBuilder and _G.SpaLegacyBuilder.State == "building"), "Pause the standard Spa-Francorchamps builder before building this version")
     assert(not (_G.SpaLegacyClearStartBuilder and _G.SpaLegacyClearStartBuilder.State == "building"), "Pause the original clear-start builder before building compact terrain")
-    for _,other in ipairs({_G.RedBullRingBuilder or false,_G.RedBullRingClearStartBuilder or false,_G.RedBullRingClearStartCompactBuilder or false,_G.RedBullRingBarriersBuilder or false,_G.MonzaBuilder or false,_G.MonzaTerrainBuilder or false,_G.SepangBuilder or false,_G.SepangFlatBuilder or false}) do
+    for _,other in ipairs({_G.RedBullRingBuilder or false,_G.RedBullRingClearStartBuilder or false,_G.RedBullRingClearStartCompactBuilder or false,_G.RedBullRingBarriersBuilder or false,_G.MonzaBuilder or false,_G.MonzaTerrainBuilder or false,_G.SepangBuilder or false,_G.SepangFlatBuilder or false,_G.SuzukaBuilder or false}) do
         assert(not other or other.State~="building", "Pause the other circuit builder before building Spa")
     end
     local folder = workspace:FindFirstChild("EditableBuilds")

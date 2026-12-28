@@ -26,7 +26,7 @@ local CONFIG = {
     FollowDistance = 48,
     FollowHeight = 12,
     FollowSettleTime = 0.75,
-    MaxObjects = 98,
+    MaxObjects = 1104,
     ServerObjectLimit = 10000, -- Local count guard; Jakarta's server save cap is not established by the export.
     SaveObjectLimit = nil, -- Set only to a confirmed Jakarta save limit; includes other placed objects.
     ApplyAppearance = true, -- Color/material controls require the game's Build Tools Plus access.
@@ -177,7 +177,7 @@ local function makeRequest(index, cf, scale, apply)
     local roleIndex = PART_ROLE[index]
     local candidate = roleIndex and assert(roleSelected[roleIndex], "Inspect the required barrier tile first") or selected
     local template = candidate.template
-    -- Others75 receives the requested road colour while preserving its live
+    -- Others68 receives the requested wall colour while preserving its live
     -- material/variant. Other groups use the normal plain-block palette.
     local color = roleIndex and (not apply or CATALOG_ROLES[roleIndex].appearance == "template") and template.Color or style[1]
     local material = roleIndex and template.Material or style[2]
@@ -593,7 +593,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"grey",1,83},{"concrete",84,98}}
+local AUTO_GROUPS = {{"walls",1,722},{"railEdges",723,916},{"fencing",917,1104}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do
@@ -695,7 +695,7 @@ function api.Build()
     assert(not ((_G.MonzaBuilder and _G.MonzaBuilder.State == "building") or (_G.MonzaTerrainBuilder and _G.MonzaTerrainBuilder.State == "building")), "Pause the Monza builder before building Spa-Francorchamps")
     assert(not (_G.SpaLegacyBuilder and _G.SpaLegacyBuilder.State == "building"), "Pause the standard Spa-Francorchamps builder before building this version")
     assert(not (_G.SpaLegacyClearStartBuilder and _G.SpaLegacyClearStartBuilder.State == "building"), "Pause the original clear-start builder before building compact terrain")
-    for _,other in ipairs({_G.RedBullRingBuilder or false,_G.RedBullRingClearStartBuilder or false,_G.RedBullRingClearStartCompactBuilder or false,_G.RedBullRingBarriersBuilder or false,_G.MonzaBuilder or false,_G.MonzaTerrainBuilder or false,_G.SepangBuilder or false,_G.SepangFlatBuilder or false}) do
+    for _,other in ipairs({_G.RedBullRingBuilder or false,_G.RedBullRingClearStartBuilder or false,_G.RedBullRingClearStartCompactBuilder or false,_G.RedBullRingBarriersBuilder or false,_G.MonzaBuilder or false,_G.MonzaTerrainBuilder or false,_G.SepangBuilder or false,_G.SepangFlatBuilder or false,_G.SuzukaBuilder or false}) do
         assert(not other or other.State~="building", "Pause the other circuit builder before building Spa")
     end
     local folder = workspace:FindFirstChild("EditableBuilds")

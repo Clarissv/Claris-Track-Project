@@ -1,159 +1,215 @@
-import {buildTerrain,constrainSurfaces,createSurfaceConstraint,volumeAudit,clearanceAudit,topHeight,solidToDatum} from '../red-bull-ring/bulk-terrain.mjs';
-import {adaptiveSegments,boxCorners,round} from '../red-bull-ring/geometry.mjs';
-import {finishPoints} from '../red-bull-ring/reference.mjs';
-import {terrainSlab} from '../red-bull-ring/terrain-slab.mjs';
-import {unit} from '../red-bull-ring/track-geometry.mjs';
-import {smoothDrivingPoints} from '../red-bull-ring/smooth-surface.mjs';
-import {scaleGround} from '../red-bull-ring/layout.mjs';
-import {topFootprint} from '../red-bull-ring/surface-audit.mjs';
-import {polygonDistance} from './reference-paths.mjs';
-import {reconcileRecovery} from './recovery-seams.mjs';
-function sampler(ground){
-  return (x,z,fallback)=>{
-    const gx=(x-ground.x0)/ground.cell-.5,gz=(z-ground.z0)/ground.cell-.5,ix=Math.floor(gx),iz=Math.floor(gz);let sum=0,total=0;
-    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
-      const a=ix+dx,b=iz+dz;if(a<0||b<0||a>=ground.nx||b>=ground.nz)continue;const h=ground.heights[b*ground.nx+a];if(h===null)continue;const weight=1/(.2+(a-gx)**2+(b-gz)**2);sum+=h*weight;total+=weight;
+import {KDTree,sub} from '../red-bull-ring/track-geometry.mjs';
+import {carveTerrain,intersectsDomain} from '../red-bull-ring/clear-start/domain.mjs';
+import {constrainSurfaces,solidToDatum} from '../red-bull-ring/bulk-terrain.mjs';
+import {round} from '../red-bull-ring/geometry.mjs';
+import {fittedBox,station,onPlane} from './strips.mjs';
+import {siteFrame} from './frames.mjs';
+
+const floor = -116;
+const solid = p => solidToDatum(p,floor);
+const level = (x,z,y,w,d,color=5) => [x,(y+floor)/2,z,w,y-floor,d,color,1,0,0,0,1,0];
+function slope(x,z,h,gx,gz,w,d,color) {
+  const plane={x,z,height:h,gx,gz}, corners=[];
+  for (const k of [-1,1]) for (const j of [-1,1]) corners.push([x+k*w/2,0,z+j*d/2]);
+  return solid(fittedBox(corners,plane,[0,0,1],color,.6,0,.3));
+}
+
+// In addition to the driveable pit shoulders, provide continuous foundations
+// for the paddock, spectator bank and garage bays on the same inclined plane.
+export function addPaddock({plan,road,push}) {
+  const {meta,parts}=plan, {world,forward}=siteFrame(meta), plane=road[0].surfacePlane;
+  const center=world(747,555), [x,z]=center;
+  const domain={center,halfSize:200,guard:.02,yawRadians:0,sizeStuds:[400,400],emptyThroughAllHeights:true};
+  meta.startDomain=domain;
+  meta.placementAnchor={name:'clear-area',position:[x,0,z],roadHeight:0};
+  const out=meta.terrain.paddockIndices=[];
+  function pad(u0,u1,v0,v1,color,drop) {
+    if (color!==5 && u1-u0>315) {
+      const middle=(u0+u1)/2;
+      pad(u0,middle,v0,v1,color,drop);
+      pad(middle,u1,v0,v1,color,drop);
+      return;
     }
-    return total?sum/total:fallback;
+    const samples=[];
+    for (const u of [u0,u1]) for (const v of [v0,v1]) {
+      const [x,z]=world(u,v); samples.push([x,0,z]);
+    }
+    const slab=fittedBox(samples,plane,forward,color,color===5?2:.3,drop,.04);
+    const p=color===5?solid(slab):slab;
+    for (const q of carveTerrain(p,domain)) out.push(push('terrain',q));
+  }
+  pad(-305,624,-161,197,5,.149);
+  pad(-318,118,170,392,5,.15);
+  pad(615,854,-175,230,5,.15);
+  pad(850,970,-145,230,5,.15);
+  // Fall away behind race control to meet the steeper descent to Eau Rouge.
+  const [bx,bz]=world(854,-161);
+  const bank={x:bx,z:bz,height:onPlane(plane,bx,bz)-.15,
+    gx:plane.gx-.086*forward[0],gz:plane.gz-.086*forward[2]};
+  const tail=[];
+  for (const u of [854,958]) for (const v of [-193,-143]) {
+    const [x,z]=world(u,v); tail.push([x,0,z]);
+  }
+  out.push(push('terrain',solid(fittedBox(tail,bank,forward,5,.6,0,.055))));
+  pad(960,1190,-110,180,5,.151);
+  pad(123,620,161,246,5,.152);
+  pad(220,1087,-101,40,11,.047);
+  pad(300,940,-130,-99,11,.052);
+  pad(-205,253,19,66,11,.046);
+  pad(112,263,-46,30,11,.048);
+  pad(993,1154,-115,-7,11,.048);
+  pad(1056,1278,-76,31,11,.051);
+  pad(1150,1321,-33,15,11,.047);
+  pad(106,935,98,115,11,.058);
+  pad(-189,170,50,142,11,.054);
+  pad(-181,54,136,198,11,.055);
+  pad(-161,-53,192,257,11,.056);
+  pad(-239,-128,43,138,11,.046);
+  pad(1057,1102,-139,-108,11,.055);
+  // The spawn opening is aligned to the existing 400 x 400 plate. A flat
+  // landing falls gently into the bank. At the far end the ramp is buried.
+  const entry=x+200.025, station=z-142, width=64, length=182, pitch=-.042;
+  const datum=onPlane(plane,entry,station)+2.42;
+  const grass=[];
+  const border=(cx,cz,w,d) => grass.push(push('terrain',level(cx,cz,datum-.021,w,d)));
+  border(x-229,z,57.95,515.95);
+  border(x+229,z+74,57.95,367.95);
+  border(x+229,z-216,57.95,83.95);
+  border(x,z-229,400.04,57.95);
+  border(x,z+229,400.04,57.95);
+  const landing=[entry,station]; // Right edge of the original plate.
+  const exit={x:entry,z:station,height:datum,gx:pitch,gz:0};
+  const path=[];
+  for (const u of [.22,length]) for (const v of [-32.1,32.1]) path.push([entry+u,0,station+v]);
+  const horizon=fittedBox(path,exit,[1,0,0],5,2.1,0,.12);
+  grass.push(push('terrain',horizon));
+  border(entry+.31,station,.62,64.1);
+  grass.push(push('terrain',level(entry+30,station,datum-3.1,59.8,64.1)));
+  // Cut a sloping link into the spectator side, leaving the track wall intact.
+  const corner=[entry+length,station];
+  const infill=fittedBox([[entry+29,0,station-width/2],[entry+29,0,station+width/2],
+    [corner[0]+80,0,station-width/2],[corner[0]+80,0,station+width/2]],plane,[1,0,0],5,.6,.15);
+  grass.push(push('terrain',solid(infill)));
+  meta.spawnApproach={landing,width,length,grade:pitch,datum,indices:grass};
+  // Small underpasses in the surface shell would expose the foundation at
+  // grazing camera angles. Extend its lower face without moving the top.
+  for (const s of meta.terrain.edgeSpans) if (s.kind==='verge' || s.kind==='pitVerge') parts[s.index]=solid(parts[s.index]);
+  for (const i of meta.groups.terrain) if (intersectsDomain(parts[i],{...domain,guard:0})) throw Error('Starting square obstructed at '+i);
+}
+
+// Coarse GLB ground cells are sparse beyond the paddock. Extend the measured
+// slopes across empty cells with a screened Laplace solve. The road and
+// existing spawn plate are fixed references, with softer weights for hills.
+function heightField(road,ground,meta) {
+  const {heights,nx,nz,cell,x0,z0}=ground;
+  const tree=new KDTree(road.filter((_,i)=>i%8===0).map(p=>[p.pos[0],p.pos[2],p]));
+  const pitch=32, cols=149, rows=213, count=cols*rows;
+  const [ax,az]=meta.startDomain.center, {datum}=meta.spawnApproach;
+  const measured=new Float64Array(count), confidence=new Float64Array(count), h=new Float64Array(count);
+  for (let j=0; j<rows; j++) for (let i=0; i<cols; i++) {
+    const index=j*cols+i,x=(i-(cols-1)/2)*pitch,z=(j-(rows-1)/2)*pitch;
+    const nearest=tree.nearest([x,z]),dist=Math.sqrt(nearest.distance),p=nearest.point[2];
+    const gx=(x-x0)/cell-.5,gz=(z-z0)/cell-.5;
+    let weight=0,sum=0;
+    for (let u=Math.round(gx)-2; u<=Math.round(gx)+2; u++) for (let v=Math.round(gz)-2; v<=Math.round(gz)+2; v++) {
+      if (u<0 || u>=nx || v<0 || v>=nz || heights[v*nx+u]===null) continue;
+      const w=1/(.5+(gx-u)**2+(gz-v)**2);
+      sum+=w*heights[v*nx+u]; weight+=w;
+    }
+    const trend=onPlane(p.surfacePlane,x,z),nearPlate=Math.max(Math.abs(x-ax),Math.abs(z-az));
+    const base=p.pos[1]+Math.max(-12,Math.min(12,trend-p.pos[1]));
+    const limit=Math.max(0,dist-75)*.17;
+    const estimate=weight ? Math.min(base+limit,Math.max(base-limit,sum/weight)) : base;
+    let target=estimate,w=Math.min(.11,weight*.035);
+    if (dist<92) { target=trend; w=dist<55?4:1; }
+    if (nearPlate<295) {
+      target=datum-Math.max(0,nearPlate-196)*.043;
+      w=nearPlate<247?5:.7;
+    } else if (nearPlate<570) {
+      target=Math.min(target,datum+(nearPlate-300)*.07);
+    }
+    h[index]=measured[index]=target;
+    confidence[index]=w;
+  }
+  for (let pass=0; pass<225; pass++) {
+    for (let j=0; j<rows; j++) for (let i=0; i<cols; i++) {
+      const k=j*cols+i,w=confidence[k];
+      const total=h[i?k-1:k]+h[i<cols-1?k+1:k]+h[j?k-cols:k]+h[j<rows-1?k+cols:k];
+      h[k]+=1.57*((total+w*measured[k])/(4+w)-h[k]);
+    }
+  }
+  return (x,z)=>{
+    const u=x/pitch+(cols-1)/2,v=z/pitch+(rows-1)/2,i=Math.floor(u),j=Math.floor(v),k=i+j*cols;
+    const pair=k=>h[k]*(i+1-u)+h[k+1]*(u-i);
+    return {h:pair(k)*(j+1-v)+pair(k+cols)*(v-j)};
   };
 }
-export function addTerrain(base,rawGround,{rootCell=1024,minCell=256,edgeMaxLength=96,outerMaxLength=160,outerTolerance=2.5,outerMaxTurn=20,outerWidthVariation=4,recoveryShoulders=false,pitShoulders=false,pitShoulderWidth=24,margin=384,...options}={}){
-  rawGround=scaleGround(rawGround,base.meta.layoutScale??1);
-  const ground={...rawGround,trackPlanDatum:base.meta.groundLift,heights:rawGround.heights.map(h=>h===null?null:h+base.meta.groundLift)};
-  const bulk=buildTerrain(base,ground,{rootCell,minCell,margin,sourceTolerance:12,maxRoadGap:5,maxSlope:.32,...options}),start=base.parts.length;
-  const sample=sampler(ground),route=base.centerline.slice(0,-1).map(p=>({pos:p.slice(0,3),wr:p[3],wl:p[4],bank:0}));finishPoints(route);
-  // Recover the crossfall from the actual recorded driving plane.
-  for(let i=0;i<route.length;i++){
-    const n=base.centerline[i].slice(6),r=route[i].right,h=Math.hypot(r[0],r[2]);route[i].bank=-(n[0]*r[0]+n[2]*r[2])/(n[1]*h);
+
+// Broad tilting grass tiles follow the surveyed hills. Intermediate banks are
+// narrower alongside the track. Constrain both layers below the fitted verge
+// so the far corner of a slope can never poke through a recovery area.
+export function addBanks({plan,road,push},ground,widths) {
+  const {meta,parts}=plan, field=heightField(road,ground,meta), domain=meta.startDomain;
+  const terrain=meta.terrain, active=[...meta.groups.asphalt,...meta.groups.pitLane,...meta.groups.terrain].map(i=>parts[i]);
+  const insert = p => carveTerrain(p,domain).filter(q=>q[3]>.02 && q[5]>.02).map(q=>push('terrain',q));
+  const hills=[], banks=[];
+  // A locally fitted tile may span a whole gentle hillside. Subdivide only
+  // where that single gradient would leave a visible step at its perimeter.
+  function tile(x,z,step) {
+    const samples=[],near=field(x,z);
+    for (let a=-1; a<=1; a++) for (let b=-1; b<=1; b++) samples.push({a,b,...field(x+a*step*.5,z+b*step*.5)});
+    const mean=fn=>samples.reduce((s,q)=>s+fn(q),0)/9;
+    const gradient=k=>Math.max(-.24,Math.min(.24,3*mean(q=>q[k]*q.h)/step));
+    const gx=gradient('a'),gz=gradient('b'),height=.35*near.h+.65*mean(q=>q.h);
+    const residual=Math.max(...samples.map(q=>Math.abs(q.h-height-(q.a*gx+q.b*gz)*step/2)));
+    if (step===256 && residual>8.5) {
+      for (const a of [-1,1]) for (const b of [-1,1]) tile(x+a*64,z+b*64,128);
+    } else hills.push(slope(x,z,height-1.25,gx,gz,step+5,step+5,5));
   }
-  route.pop();finishPoints(route);
-  const radius=route.slice(0,-1).map((p,i)=>{
-    const n=route.length-1,a=route[(i-16+n)%n].pos,b=p.pos,c=route[(i+16)%n].pos,u=[b[0]-a[0],b[2]-a[2]],v=[c[0]-b[0],c[2]-b[2]],turn=Math.atan2(u[0]*v[1]-u[1]*v[0],u[0]*v[0]+u[1]*v[1]);
-    return {inner:turn>0?-1:1,value:(Math.hypot(...u)+Math.hypot(...v))/2/Math.max(1e-6,Math.abs(turn))};
-  });
-  const skirts=[],spans=[];
-  const roadBase={...base,parts:[...base.meta.groups.asphalt,...base.meta.groups.pitLane].map(i=>base.parts[i])},fitRecovery=createSurfaceConstraint(roadBase,.01,false,true);
-  const paintBuckets=new Map();for(const index of [...(base.meta.groups.runoff??[]),...(base.meta.groups.sand??[])]){const p=base.parts[index],poly=topFootprint(p),xs=poly.map(q=>q[0]),zs=poly.map(q=>q[1]);for(let x=Math.floor(Math.min(...xs)/64);x<=Math.floor(Math.max(...xs)/64);x++)for(let z=Math.floor(Math.min(...zs)/64);z<=Math.floor(Math.max(...zs)/64);z++){const key=x+':'+z;if(!paintBuckets.has(key))paintBuckets.set(key,[]);paintBuckets.get(key).push({p,poly});}}
-  const pavingColor=(x,z)=>{let best;for(const item of paintBuckets.get(Math.floor(x/64)+':'+Math.floor(z/64))??[])if(polygonDistance([x,z],item.poly)<.001){const h=topHeight(item.p,x,z);if(!best||h>best.h)best={h,color:item.p[6]};}return best?.color;};
-  const shoulderWidth=recoveryShoulders?48:18;
-  const recoveryWidths=Object.fromEntries([-1,1].map(side=>[side,new Array(route.length-1).fill(shoulderWidth)]));
-  if(recoveryShoulders){
-    // Carry the driving plane across the complete apron, including grass
-    // beyond its outer edge. Let the width taper gradually along the track.
-    for(const span of base.meta.runoffSpans??[]){
-      const polygon=topFootprint(base.parts[span.index]),widths=recoveryWidths[span.side];
-      for(let i=span.start;i<=span.end&&i<widths.length;i++){
-        const p=route[i],r=p.right,h=Math.hypot(r[0],r[2]),edge=span.side>0?p.wr:p.wl;
-        widths[i]=Math.max(widths[i],...polygon.map(([x,z])=>span.side*((x-p.pos[0])*r[0]+(z-p.pos[2])*r[2])/h-edge+16));
-      }
-    }
-    for(const widths of Object.values(recoveryWidths))for(let pass=0;pass<2;pass++){
-      for(let i=0;i<widths.length;i++){const j=(i+1)%widths.length,d=Math.hypot(route[j].pos[0]-route[i].pos[0],route[j].pos[2]-route[i].pos[2]);widths[j]=Math.max(widths[j],widths[i]-.25*d);}
-      for(let i=widths.length-1;i>=0;i--){const j=(i+widths.length-1)%widths.length,d=Math.hypot(route[j].pos[0]-route[i].pos[0],route[j].pos[2]-route[i].pos[2]);widths[j]=Math.max(widths[j],widths[i]-.25*d);}
-    }
+  for (let i=-8; i<8; i++) for (let j=-12; j<12; j++) tile((i+.5)*256,(j+.5)*256,256);
+  for (const side of [-1,1]) for (let a=0; a<road.length-1;) {
+    let b=a+1;
+    while (b<road.length-1 && road[b+1].s-road[a].s<143 &&
+      Math.hypot(...sub(road[a].right,road[b+1].right))<.4) b++;
+    const i=(a+b)>>1, p=road[i], start=widths[side][i]-13, end=start+168;
+    const near=station(p,side*start), far=station(p,side*end), target=field(far[0],far[2]).h;
+    const [rx,,rz]=p.right, h=Math.hypot(rx,rz);
+    const change=Math.max(-.24,Math.min(.24,side*(target-near[1])/(end-start)-p.bank));
+    const plane={x:near[0],z:near[2],height:near[1]-1.2,gx:p.surfacePlane.gx+rx/h*change,gz:p.surfacePlane.gz+rz/h*change};
+    const vertices=[];
+    for (const j of [a,i,b]) for (const d of [-16,163]) vertices.push(station(road[j],side*(widths[side][j]+d)));
+    banks.push(solid(fittedBox(vertices,plane,sub(road[b].pos,road[a].pos),5,.7,0,1.3)));
+    a=b;
   }
-  const bands=recoveryShoulders?[[-.25,shoulderWidth],[shoulderWidth,250]]:[[-.25,18],[18,250],[250,500]];
-  for(const side of [-1,1])for(const [inner,outer] of bands){
-    let line=route.slice(0,-1).map((p,i)=>{
-      const r=p.right,h=Math.hypot(r[0],r[2]),edge=side>0?p.wr:p.wl,normal=base.centerline[i].slice(6);
-      // The recovery band must stay wide through hairpins. Capping it by
-      // curvature leaves a cliff halfway across the promised shoulder.
-      const localShoulder=recoveryWidths[side][i],actualInner=recoveryShoulders&&inner>=0?localShoulder:inner;
-      const targetOuter=recoveryShoulders&&inner>=0?Math.max(outer,localShoulder+64):outer;
-      const actualOuter=recoveryShoulders&&inner<0?localShoulder:radius[i].inner===side?Math.min(targetOuter,radius[i].value*.8-edge):targetOuter,width=actualOuter-actualInner;
-      if(width<.75)return null;
-      const point=d=>{
-        const offset=side*(edge+d),x=p.pos[0]+r[0]/h*offset,z=p.pos[2]+r[2]/h*offset,roadHeight=p.pos[1]-(normal[0]*(x-p.pos[0])+normal[2]*(z-p.pos[2]))/normal[1]-(recoveryShoulders?.025:base.meta.settings.roadThickness/normal[1]+.07);
-        if(recoveryShoulders){const distance=Math.max(0,d-localShoulder),height=sample(x,z,roadHeight),limit=distance*.12;return {x,z,y:roadHeight+Math.max(-limit,Math.min(limit,height-roadHeight))};}
-        const actual=sample(x,z,roadHeight),t=Math.max(0,Math.min(1,d/250)),weight=1-t*t*(3-2*t);
-        if(d>250){const edgeOffset=side*(edge+250),bx=p.pos[0]+r[0]/h*edgeOffset,bz=p.pos[2]+r[2]/h*edgeOffset,baseHeight=sample(bx,bz,roadHeight),u=Math.min(1,(d-250)/250);return {x,z,y:baseHeight*(1-u)+.2*u};}
-        return {x,z,y:actual*(1-weight)+roadHeight*weight};
-      };
-      const a=point(actualInner),b=point(actualOuter),bank=side*(b.y-a.y)/width;
-      return {pos:[(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2],wr:width/2,wl:width/2,bank,sourceIndex:i,surfaceRight:[r[0]/h,0,r[2]/h]};
-    });
-    const narrow=inner<0;
-    const closed=line.every(Boolean),runs=[];
-    if(closed)runs.push(line);else{
-      const first=line.findIndex(p=>p===null);line=[...line.slice(first+1),...line.slice(0,first+1)];let run=[];
-      for(const p of line){if(p)run.push(p);else{if(run.length>1)runs.push(run);run=[];}}
-    }
-    for(let run of runs){
-      finishPoints(run,closed);
-      if(!narrow)run=smoothDrivingPoints(run,{heightSigma:120,bankSigma:120,closed});
-      for(const [a,b] of adaptiveSegments(run,narrow?edgeMaxLength:outerMaxLength,narrow?(recoveryShoulders?1:.8):outerTolerance,(narrow?12:outerMaxTurn)*Math.PI/180,narrow?(recoveryShoulders?.25:.65):outerTolerance,Infinity,narrow?(recoveryShoulders?32:4):outerWidthVariation)){
-        const emit=(first,last)=>{
-          const part=terrainSlab(run,first,last,{minimumHeight:narrow?-Infinity:.15});
-          if(recoveryShoulders&&narrow&&last-first>1){
-            let error=0;
-            for(let i=first;i<=last;i++){const q=run[i];for(const d of [-q.wl,q.wr])error=Math.max(error,Math.abs(topHeight(part,q.pos[0]+q.surfaceRight[0]*d,q.pos[2]+q.surfaceRight[2]*d)-q.pos[1]-q.bank*d));}
-            if(error>.06){const mid=(first+last)>>1;emit(first,mid);emit(mid,last);return;}
-          }
-          const emitFitted=p=>{
-            const fit=narrow&&recoveryShoulders?fitRecovery([p]):null;
-            if(fit&&fit.maximumLowering>.12&&p[3]>8){const basis=[p[7],p[8],p[9]];for(const sideSplit of [-1,1]){const piece=[...p];piece[3]/=2;for(let k=0;k<3;k++)piece[k]+=basis[k]*sideSplit*p[3]/4;emitFitted(piece);}return;}
-            spans.push({index:skirts.length,side,inner,outer,start:run[first].sourceIndex,end:run[last].sourceIndex});skirts.push(p);
-          };emitFitted(part);
-        };
-        emit(a,b);
-      }
+  const shell = [...banks,...hills].flatMap(q=>carveTerrain(q,domain)).filter(p=>p[3]>.03&&p[5]>.03);
+  const constrained = constrainSurfaces({parts:active},shell,.04,false,true);
+  terrain.banks={hills:hills.length,slopes:banks.length,indices:constrained.parts.map(p=>push('terrain',p)),adjusted:constrained.modified};
+  const foundation=[];
+  for (let i=-2; i<2; i++) for (let j=-2; j<2; j++) {
+    foundation.push(...insert([(i+.5)*1080,floor-1,(j+.5)*1600,1080.04,2,1600.04,5,1,0,0,0,1,0]));
+  }
+  terrain.foundationIndices=foundation;
+  terrain.foundationTop=floor;
+  terrain.addedParts=meta.groups.terrain.length;
+}
+
+export function setDatum({plan}) {
+  const {meta,centerline,parts}=plan, lift=round(-meta.spawnApproach.datum-meta.settings.groundClearance);
+  for (const p of parts) p[1]=round(p[1]+lift);
+  for (const p of centerline) p[1]+=lift;
+  for (const p of meta.pitPoints) p.pos[1]+=lift;
+  for (const p of meta.apronReferences) p.part[1]=round(p.part[1]+lift);
+  for (const building of Object.values(meta.buildings)) {
+    building.center[1]+=lift;
+    for (const bay of building.bays??[]) {
+      bay.center[1]+=lift;
+      bay.front[1]+=lift;
     }
   }
-  const fitPit=pitShoulders?createSurfaceConstraint(roadBase,.01,false,true):null;
-  if(pitShoulders)for(const side of [-1,1]){
-    const line=base.meta.pitPoints.map((p,i)=>{
-      const r=p.right,h=Math.hypot(r[0],r[2]),offset=side*((side>0?p.wr:p.wl)+(pitShoulderWidth-.25)/2);
-      return {pos:[p.pos[0]+r[0]/h*offset,p.pos[1]+p.bank*offset-.025,p.pos[2]+r[2]/h*offset],bank:p.bank,wr:(pitShoulderWidth+.25)/2,wl:(pitShoulderWidth+.25)/2,surfaceRight:[r[0]/h,0,r[2]/h],sourceIndex:i};
-    });
-    finishPoints(line,false);
-    const emit=(first,last)=>{
-      const part=terrainSlab(line,first,last),fit=fitPit([part]);let error=0;
-      for(let i=first;i<=last;i++){const q=line[i];for(const d of [-q.wl,q.wr])error=Math.max(error,Math.abs(topHeight(part,q.pos[0]+q.surfaceRight[0]*d,q.pos[2]+q.surfaceRight[2]*d)-q.pos[1]-q.bank*d));}
-      if(last-first>1&&(error>.06||fit.maximumLowering>.08)){const mid=(first+last)>>1;emit(first,mid);emit(mid,last);return;}
-      spans.push({index:skirts.length,kind:'pit',side,inner:-.25,outer:pitShoulderWidth,start:first,end:last});skirts.push(part);
-    };
-    for(const [a,b] of adaptiveSegments(line,96,1,12*Math.PI/180,.25,Infinity,32))emit(a,b);
-  }
-  const constrained=constrainSurfaces(roadBase,skirts,recoveryShoulders?.01:.04,!recoveryShoulders,recoveryShoulders),foundationSet=new Set(bulk.meta.terrain.foundationIndices);
-  if(recoveryShoulders){const fitted=reconcileRecovery(constrained.parts,spans,pavingColor,fitRecovery);constrained.parts=fitted.parts;spans.splice(0,spans.length,...fitted.spans);}
-  if(recoveryShoulders){
-    const near=constrained.parts.filter((_,i)=>spans[i].inner<0),indices=spans.flatMap((s,i)=>s.inner>=0?[i]:[]),fit=constrainSurfaces({parts:near},indices.map(i=>constrained.parts[i]),.01,false,true);
-    indices.forEach((id,i)=>constrained.parts[id]=fit.parts[i]);
-  }
-  const foundationTop=Math.min(...bulk.meta.terrain.foundationIndices.map(i=>topHeight(bulk.parts[i],bulk.parts[i][0],bulk.parts[i][2])));
-  const patches=bulk.parts.slice(start).filter((_,i)=>!foundationSet.has(start+i));
-  const dressed=constrainSurfaces({parts:constrained.parts.filter((_,i)=>spans[i].outer<=250)},patches,.01,false);
-  for(let i=0;i<constrained.parts.length;i++)if(spans[i].inner<0&&!spans[i].kind){const p=constrained.parts[i],color=pavingColor(p[0],p[2]);if(color)p[6]=color;}
-  const filled=constrainSurfaces(roadBase,[...dressed.parts.map(p=>solidToDatum(p,foundationTop)),...constrained.parts.map((p,i)=>spans[i].inner<0?p:solidToDatum(p,foundationTop))],recoveryShoulders?.01:.04,!recoveryShoulders,recoveryShoulders);
-  // All foundation tiles share one datum. Expand them to cover the complete
-  // solid footprint so the roadside slopes always land on continuous grass.
-  const footprint=filled.parts.flatMap(boxCorners),xs=footprint.map(p=>p[0]),zs=footprint.map(p=>p[2]),minX=Math.min(...xs),minZ=Math.min(...zs),maxX=Math.max(...xs),maxZ=Math.max(...zs);
-  const columns=Math.ceil((maxX-minX)/2000),rows=Math.ceil((maxZ-minZ)/2000),width=(maxX-minX)/columns,depth=(maxZ-minZ)/rows,foundations=[];
-  for(let x=0;x<columns;x++)for(let z=0;z<rows;z++)foundations.push([round(minX+(x+.5)*width),round(foundationTop-1),round(minZ+(z+.5)*depth),round(width+.02),2,round(depth+.02),5,1,0,0,0,1,0]);
-  bulk.parts.splice(start,bulk.parts.length-start,...filled.parts.slice(0,dressed.parts.length),...foundations,...filled.parts.slice(dressed.parts.length));
-  bulk.meta.terrain.foundationIndices=foundations.map((_,i)=>start+dressed.parts.length+i);
-  bulk.meta.groups.terrain=bulk.parts.slice(start).map((_,i)=>start+i);
-  bulk.meta.groupCounts.terrain=bulk.parts.length-start;bulk.meta.partCount=bulk.parts.length;
-  // Sloping solid undersides are buried beneath the foundation. Use the
-  // visible foundation datum, rather than lifting the whole circuit to the
-  // deepest buried corner of a tilted block.
-  const foundation=bulk.meta.terrain.foundationIndices.map(i=>bulk.parts[i]),minimum=Math.min(...foundation.flatMap(boxCorners).map(p=>p[1])),lift=-minimum;
-  // The bottom of the new foundation rests above the existing grass plate.
-  if(Math.abs(lift)>1e-6){
-    for(const p of bulk.parts)p[1]=round(p[1]+lift);
-    for(const p of bulk.centerline)p[1]+=lift;
-    for(const p of bulk.meta.pitPoints)p.pos[1]+=lift;
-    bulk.meta.groundLift+=lift;bulk.meta.retainedHeightRange=bulk.meta.retainedHeightRange.map(h=>h+lift);bulk.meta.placementAnchor.roadHeight+=lift;
-  }
-  const bounds=bulk.parts.flatMap(boxCorners);bulk.meta.planBounds={min:[0,1,2].map(k=>bounds.reduce((v,p)=>Math.min(v,p[k]),Infinity)),max:[0,1,2].map(k=>bounds.reduce((v,p)=>Math.max(v,p[k]),-Infinity))};
-  bulk.meta.width=round(bulk.meta.planBounds.max[0]-bulk.meta.planBounds.min[0]);bulk.meta.depth=round(bulk.meta.planBounds.max[2]-bulk.meta.planBounds.min[2]);
-  const track={...base,parts:bulk.parts.slice(0,start)},liftedRoad={parts:[...base.meta.groups.asphalt,...base.meta.groups.pitLane].map(i=>bulk.parts[i])},grass=bulk.parts.slice(start),audit=volumeAudit(track,grass),clearance=clearanceAudit(liftedRoad,grass,recoveryShoulders?.005:.035,!recoveryShoulders,recoveryShoulders);
-  if(!recoveryShoulders&&audit.intersections.length)throw Error('Terrain enters the driving geometry: '+JSON.stringify(audit.intersections.slice(0,5)));
-  if(clearance.maxProtrusionStuds>.0002)throw Error('Terrain rises through a track surface');
-  const integratedTotal=bulk.parts.length+1-(base.meta.groups.runoff?.length??0)-(base.meta.groups.sand?.length??0);
-  if(integratedTotal>=9500)throw Error('Integrated terrain build exceeds the under-9500 budget: '+JSON.stringify({total:integratedTotal,edges:constrained.parts.length}));
-  bulk.meta.terrain={...bulk.meta.terrain,recoveryShoulders,shoulderWidthStuds:shoulderWidth,...(pitShoulders?{pitShoulderWidthStuds:pitShoulderWidth}:{}),solidToFoundation:true,recoverySurfaceSkins:true,foundationTop:foundationTop+lift,solidFitting:{modified:filled.modified,maximumLoweringStuds:filled.maximumLowering},basePartCount:start,addedParts:grass.length,bulkParts:dressed.parts.length+foundations.length,edgeParts:constrained.parts.length,edgeSpans:spans.map(s=>({...s,index:start+dressed.parts.length+foundations.length+s.index})),totalWithExistingGrass:bulk.parts.length+1,foundationLift:lift,clearanceAudit:clearance,volumeAudit:audit,edgeLowering:{modified:constrained.modified,maximumStuds:constrained.maximumLowering},bulkDressing:{modified:dressed.modified,maximumStuds:dressed.maximumLowering}};
-  bulk.meta.limitations=bulk.meta.limitations.filter(s=>!s.startsWith('Terrain uses broad'));
-  bulk.meta.limitations.push('Roadside grass uses narrow fitted slope strips; open areas use broad planar patches and foundation tiles. Outer terraces and rectangular borders remain.');
-  return bulk;
+  const details=meta.circuitDetails;
+  if (details) for (const site of [details.gantry,...details.brakingBoards]) site.center[1]+=lift;
+  meta.groundLift=lift;
+  meta.retainedHeightRange=meta.retainedHeightRange.map(y=>y+lift);
+  meta.terrain.foundationTop+=lift;
+  meta.spawnApproach.datum+=lift;
 }

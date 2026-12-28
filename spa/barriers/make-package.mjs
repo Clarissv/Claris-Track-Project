@@ -1,20 +1,17 @@
 import fs from 'node:fs';
-import crypto from 'node:crypto';
-import {packageStage} from '../make-package.mjs';
-import {render} from '../../red-bull-ring/render.mjs';
-const root=new URL('../',import.meta.url),here=new URL('./',import.meta.url),read=(n,d=here)=>fs.readFileSync(new URL(n,d),'utf8');
-const plan=JSON.parse(read('barrier-plan.json')),base=JSON.parse(read('spa-plan.json',root));
-const packaged=packageStage(here,plan,'spa/barriers',['spa-save.lua','spa-checkpoint.lua','spa-diagnose.lua','spa-continue.lua','build-all-template.luau']);
-const road=JSON.parse(read('release-manifest.json',root));
-if(road.version!==plan.meta.requiredBase.version)throw Error('Road release differs from barrier requirements');
-const all=Buffer.from(read('build-all-template.luau').replace('__ROAD_BASE__',`https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/${road.version}/`).replace('__BARRIER_BASE__',packaged.base).replace('__TOTAL_OBJECTS__',String(plan.meta.audit.combinedObjects)));
-fs.writeFileSync(new URL('build-all.lua',root),all);fs.writeFileSync(new URL('build-all.lua',packaged.release),all);
-packaged.manifest.files.push({path:`releases/${packaged.manifest.version}/build-all.lua`,bytes:all.length,sha256:crypto.createHash('sha256').update(all).digest('hex')});
-fs.writeFileSync(new URL('release-manifest.json',here),JSON.stringify(packaged.manifest,null,2)+'\n');
-const combined={meta:{...base.meta,palette:[...base.meta.palette,...plan.meta.palette]},centerline:base.centerline,parts:[...base.parts,...plan.parts.map(p=>{const q=[...p];q[6]+=base.meta.palette.length;return q;})]};
-fs.writeFileSync(new URL('build-topdown.png',root),render(combined,1800,2600,{top:true}));
-fs.writeFileSync(new URL('build-3d.png',root),render(combined,1600,1100));
-const b=base.meta.planBounds,w=b.max[0]-b.min[0],h=b.max[2]-b.min[2],project=q=>`${q[0]-b.min[0]},${q[1]-b.min[2]}`;
-const paths=plan.meta.chains.map(c=>`<polyline points="${c.path.map(project).join(' ')}" fill="none" stroke="${c.role==='steel'?'#8bd0ed':'#ffb766'}" stroke-width="5"/>`).join('');
-fs.writeFileSync(new URL('barrier-overview.svg',here),`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#253b29"/><polyline points="${base.centerline.map(p=>project([p[0],p[2]])).join(' ')}" fill="none" stroke="#6f777b" stroke-width="40"/>${paths}</svg>`);
-console.log(JSON.stringify({barriers:plan.parts.length,total:plan.meta.audit.combinedObjects,version:packaged.manifest.version}));
+import {here,read} from '../model.mjs';
+import {packageStage,immutable} from '../make-package.mjs';
+import {checksum} from './generate-reference.mjs';
+const dir=new URL('./',import.meta.url),road=read('release-manifest.json'),plan=read('barriers/barrier-plan.json');
+const base=read('spa-plan.json'),required=plan.meta.requiredBase;
+if (road.version!==required.version || road.partsSha256!==base.meta.partsSha256 || checksum(base.parts)!==required.checksum)
+  throw Error('Road release differs from barrier requirements');
+const packaged=packageStage(dir,plan,'spa/barriers',['spa-save.lua','spa-checkpoint.lua','spa-diagnose.lua','spa-continue.lua','build-all-template.luau']);
+const template=fs.readFileSync(new URL('build-all-template.luau',dir),'utf8').replaceAll('\r\n','\n');
+const all=Buffer.from(template.replace('__ROAD_BASE__','https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/'+road.version+'/')
+  .replace('__BARRIER_BASE__',packaged.base).replace('__TOTAL_OBJECTS__',String(plan.meta.audit.combinedObjects)));
+const asset=immutable(packaged.release,'build-all.lua',all);
+fs.writeFileSync(new URL('build-all.lua',here),all);
+packaged.manifest.files.push({path:'releases/'+packaged.manifest.version+'/build-all.lua',...asset});
+fs.writeFileSync(new URL('release-manifest.json',dir),JSON.stringify(packaged.manifest,null,2)+'\n');
+console.log('Spa barriers',packaged.manifest.version,plan.parts.length,'parts. Combined with original grass',plan.meta.audit.combinedObjects);

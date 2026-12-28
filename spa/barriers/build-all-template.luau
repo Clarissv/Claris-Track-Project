@@ -1,6 +1,6 @@
--- One fresh-build entry point: road, terrain, grey concrete barriers, final save.
-local slot = tonumber((...)) or 3
-assert(slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4")
+-- One fresh-build entry point: road, terrain, perimeter and pit barriers, final save.
+local slot = tonumber((...))
+assert(slot and slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4")
 assert(game.PlaceId == 14005966837 and game:GetService("RunService"):IsClient(), "Run in Jakarta with Build Tools enabled")
 if _G.SpaFullBuild then
     _G.SpaFullBuild.Show()
