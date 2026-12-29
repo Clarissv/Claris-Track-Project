@@ -1,5 +1,5 @@
 -- Elevated Spa-Francorchamps builder for Jakarta (place 14005966837).
--- TUM centreline with GLB widths and elevation. The apron covers the original plate.
+-- TUM centreline with GLB widths and elevation.
 -- The matching launcher supplies the JSON plan.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,7 +16,7 @@ local CONFIG = {
     StartAt = "pit-apron", -- Stand at plate centre to align the first garages.
     Altitude = 0,
     GroundY = nil, -- Optional top height of your existing grass platform.
-    GroundClearance = 0.25, -- Slight lift above the existing grass plate.
+    GroundClearance = 0,
     YawDegrees = 0,
     Scale = 1, -- Additional multiplier; the plan already uses the accepted vehicle scale.
     PlacementInterval = 0.10,
@@ -62,7 +62,7 @@ if anchor then
 end
 if meta.variant then
     assert(meta.variant == "pit-apron" and anchor and anchor.name == "pit-apron", "Spa-Francorchamps: use the matching pit-apron plan")
-    assert(finite(anchor.roadHeight) and anchor.roadHeight > 0, "Spa-Francorchamps: missing pit-apron height")
+    assert(finite(anchor.roadHeight) and anchor.roadHeight >= 0, "Spa-Francorchamps: missing pit-apron height")
 end
 local PALETTE = {}
 assert(type(meta.palette) == "table" and #meta.palette > 0, "Spa-Francorchamps: missing palette")
@@ -325,8 +325,6 @@ local function validate(scale)
 end
 function api.ReturnTarget(target)
     if anchor and anchor.name == "pit-apron" and origin and buildScale then
-        -- The paved apron now covers the grass. Return above it even
-        -- after a pause, without lifting the character on each resume.
         local surface = origin * CFrame.new((PLAN_ANCHOR + Vector3.new(0,anchor.roadHeight,0)) * buildScale)
         local dx,dz = target.X-surface.X,target.Z-surface.Z
         if dx*dx+dz*dz <= 64 and target.Y < surface.Y+4 then
@@ -724,7 +722,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"asphalt",1,1090},{"pitLane",1091,1173},{"edgeMarkings",1174,2265},{"pitMarkings",2266,2329},{"curbs",2330,3369},{"startFinish",3370,3370},{"terrain",3371,6436},{"pitBuildings",6437,6954},{"mainStand",6955,7149},{"raidillonStand",7150,7335},{"gridPaint",7336,7461},{"pitPaint",7462,7585},{"carpet",7586,7844},{"gantry",7845,7893},{"distanceBoards",7894,8100}}
+local AUTO_GROUPS = {{"asphalt",1,1140},{"pitLane",1141,1223},{"edgeMarkings",1224,2268},{"pitMarkings",2269,2329},{"curbs",2330,3370},{"startFinish",3371,3371},{"terrain",3372,6437},{"pitBuildings",6438,6955},{"mainStand",6956,7150},{"raidillonStand",7151,7336},{"gridPaint",7337,7462},{"pitPaint",7463,7586},{"carpet",7587,7844},{"gantry",7845,7893},{"distanceBoards",7894,8100}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do

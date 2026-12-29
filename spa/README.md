@@ -5,6 +5,9 @@ barrier references, aligned to the unmodified TUM Spa centreline CSV. The lap
 is about 7,008 metres. The vehicle conversion is 2.68845 studs per metre, with
 an additional layout multiplier of **1**. The racing road is at least 40 studs
 wide and the pit lane is 18 studs wide.
+The narrow sections gain 5-10 studs in total width, split equally between
+both edges, with 160-stud transitions. Eau Rouge/Raidillon and Fagnes gain
+10 studs; the existing wide grid, La Source and Bus Stop retain their widths.
 
 The pit follows the user's yellow route: entry at the final chicane, around
 La Source, then a tangent merge just afterward. Its final arc has a 70-stud
@@ -29,8 +32,12 @@ below **9,500 objects, including the original grass plate**.
 
 ## Build from zero
 
-Join Jakarta, enable Build Tools, and stand outside the car on the original
-grass in a fresh server build. Run as the server owner with Others75 and
+Join Jakarta, enable Build Tools, and stand outside the car at the centre of
+the spawn area on the original grass in a fresh server build. The starting
+surface matches the baseplate height and sits in clear space beside the
+garage end, with the full 80-by-80-stud random spawn area kept clear. Lower
+the original plate manually after the complete build to uncover the lower
+track sections. Run as the server owner with Others75 and
 Others68 available in the catalog and appearance controls accessible.
 
 ```lua

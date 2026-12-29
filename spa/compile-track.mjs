@@ -46,7 +46,7 @@ export function compileTrack(reference,features,survey) {
     throw Error('Mismatched Spa references');
   const {road,gradedSurface,roadWidth} = roadProfile(reference);
   const settings = {layoutScale:1, pitWidth:18, roadThickness:.5, jointMaxStep:.013, curbWidth:3.2,
-    curbHeight:.105, groundClearance:.25, roadMaxLength:260, roadTolerance:.105, roadMaxTurnDegrees:2.85};
+    curbHeight:.105, groundClearance:0, roadMaxLength:260, roadTolerance:.105, roadMaxTurnDegrees:2.85};
   const {points,route}=userPit(reference,read('source/user-pit-route.json'));
   if (survey.landmarks[17].angle!==route.garageAngle) throw Error('Garage orientation changed');
   const {points:pit,meta:pitLayout} = spaPitRoute(points,road,settings.pitWidth,route);

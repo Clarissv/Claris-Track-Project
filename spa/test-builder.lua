@@ -263,7 +263,7 @@ root.CFrame = cf(500, 5, 500)
 api.Build()
 assert(#calls == 2 and api.State == "complete" and api.NextIndex == 3, "Build did not confirm both parts")
 assert(calls[1][1] == "Block" and calls[1][4] == 0 and calls[1][7] == "" and calls[1][8] == true, "Placement payload order differs from PlaceTool")
-assert(calls[1][2].X == 0 and math.abs(calls[1][2].Y - 2.75) < 0.000001, "Build must retain the captured grass height plus slight clearance")
+assert(calls[1][2].X == 0 and math.abs(calls[1][2].Y - 2.5) < 0.000001, "Build must retain the captured baseplate height")
 assert(calls[1][2].RightVector.Y > 0.09, "Road slope was lost in the placement frame")
 assert(root.CFrame.X == 500 and root.CFrame.Z == 500 and not root.Anchored, "Completion must restore the character without shifting the map")
 api.Build()
@@ -274,7 +274,7 @@ assert(workspace.CurrentCamera.CameraType == "Custom", "Back camera must restore
 api = fresh()
 api.Config.GroundY = 25
 local floorTarget = api.GetTarget(1)
-assert(math.abs(floorTarget.origin.Y-25.25)<0.000001, "GroundY must override the platform raycast and retain the clearance")
+assert(math.abs(floorTarget.origin.Y-25)<0.000001, "GroundY must override the platform raycast without adding height")
 api = fresh()
 api.Config.Origin = cf(100,50,200)
 floorTarget = api.GetTarget(1)
@@ -285,7 +285,7 @@ root.CFrame = cf(500,5,700)
 api.Config.Scale, api.Config.YawDegrees = 2,90
 local anchoredTarget = api.GetTarget(1)
 local standingPoint = anchoredTarget.origin * CFrame.new(200,0,-80)
-assert(math.abs(standingPoint.X-500)<.000001 and math.abs(standingPoint.Z-700)<.000001 and math.abs(standingPoint.Y-3.25)<.000001, "Clear-area anchor must land above the standing point with yaw and scale applied")
+assert(math.abs(standingPoint.X-500)<.000001 and math.abs(standingPoint.Z-700)<.000001 and math.abs(standingPoint.Y-3)<.000001, "Clear-area anchor must match the baseplate with yaw and scale applied")
 root.CFrame = cf(800,5,900)
 assert((api.GetTarget(2).origin.Position-anchoredTarget.origin.Position).Magnitude<.000001, "Moving after capturing the origin must not move the anchor")
 api = fresh()
@@ -307,11 +307,19 @@ fixtureDocument.meta.variant = "pit-apron"
 fixtureDocument.meta.placementAnchor = {name="pit-apron",position={100,0,-40},roadHeight=7.8}
 api = fresh()
 local apronPreview=api.Preview():FindFirstChild("StandingPoint_PREVIEW_ONLY")
-assert(math.abs(apronPreview.CFrame.Y-13.05)<.00001,"Preview must sit on top of the pit apron")
+assert(math.abs(apronPreview.CFrame.Y-12.8)<.00001,"Preview must sit on top of the pit apron")
 pauseAfterFirst=true;api.Build()
-assert(api.State=="paused" and math.abs(root.CFrame.Y-15.05)<.00001 and not root.Anchored,"Return must clear the new sloping pavement")
+assert(api.State=="paused" and math.abs(root.CFrame.Y-14.8)<.00001 and not root.Anchored,"Return must clear the new sloping pavement")
 pauseAfterFirst=false;api.Build()
-assert(api.State=="complete" and math.abs(root.CFrame.Y-15.05)<.00001,"Resuming must not lift the character twice")
+assert(api.State=="complete" and math.abs(root.CFrame.Y-14.8)<.00001,"Resuming must not lift the character twice")
+fixtureDocument.meta.placementAnchor.roadHeight = 0
+api = fresh()
+api.Config.GroundY = 17
+api.Config.Scale, api.Config.YawDegrees = 2,90
+local levelPreview = api.Preview():FindFirstChild("StandingPoint_PREVIEW_ONLY")
+assert(math.abs(levelPreview.CFrame.Y-21)<.00001,"Zero-height spawn must match the baseplate at any yaw and scale")
+fixtureDocument.meta.placementAnchor.roadHeight = -1
+assert(not pcall(loadBuilder) and _G.SpaBuilder == api, "Negative spawn heights must be rejected")
 fixtureDocument.meta.placementAnchor.roadHeight = nil
 assert(not pcall(loadBuilder) and _G.SpaBuilder == api, "Missing apron height must fail before replacing the session")
 fixtureDocument.meta.placementAnchor = nil

@@ -29,7 +29,7 @@ if anchor then
 end
 if meta.variant then
     assert(meta.variant == "pit-apron" and anchor and anchor.name == "pit-apron", "Spa-Francorchamps: use the matching pit-apron plan")
-    assert(finite(anchor.roadHeight) and anchor.roadHeight > 0, "Spa-Francorchamps: missing pit-apron height")
+    assert(finite(anchor.roadHeight) and anchor.roadHeight >= 0, "Spa-Francorchamps: missing pit-apron height")
 end
 local PALETTE = {}
 assert(type(meta.palette) == "table" and #meta.palette > 0, "Spa-Francorchamps: missing palette")

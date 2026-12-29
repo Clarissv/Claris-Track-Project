@@ -52,6 +52,9 @@ function site(base,walls,survey) {
     else obstacles.push(footprint(p,10));
   }
   for (const i of walls.meta.catalogRoles[0].partIndices) obstacles.push(footprint(walls.parts[i],6));
+  const anchor=meta.placementAnchor;
+  if (anchor.spawnSizeStuds) obstacles.push(footprint([anchor.position[0],0,anchor.position[2],
+    anchor.spawnSizeStuds[0],1,anchor.spawnSizeStuds[1],1,1,0,0,0,1,0],anchor.clearanceStuds));
   // Match the two closed barrier circuits, including the pit branches and
   // tight turns where a nearest-centreline normal can face the wrong side.
   const loops=walls.meta.runs.filter(r=>r.closed).map(r=>r.indices.map(i=>walls.parts[i]));

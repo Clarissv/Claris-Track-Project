@@ -55,7 +55,10 @@ export function auditFootprints(plan,sections) {
         const separation=h-grass(x,z);
         if (!Number.isFinite(h)) counts.missing++;
         if (separation<=.001) counts.grassIntrusions++;
-        counts.minimumCover=Math.min(counts.minimumCover,separation);
+        if (separation<counts.minimumCover) {
+          counts.minimumCover=separation;
+          counts.worstCover={row:i/8,side,distance:d,x,z};
+        }
         if (gravel) counts.gravelSamples++; else counts.pavedSamples++;
       }
     };
@@ -66,39 +69,32 @@ export function auditFootprints(plan,sections) {
 }
 
 export function auditSpawn(plan,walls) {
-  const {meta}=plan, {position:[x,,z],roadHeight}=meta.placementAnchor;
-  const {local,world,forward}=pitFrame(meta), [u,v]=local([x,0,z]);
+  const {meta}=plan, {position:[x,,z],roadHeight,spawnSizeStuds,clearanceStuds}=meta.placementAnchor;
+  assert.deepEqual(spawnSizeStuds,[80,80],'Spawn needs its full random landing area');
+  assert.equal(clearanceStuds,4);
+  assert.equal(roadHeight,0,'Spawn must be level with the baseplate');
+  assert.equal(meta.settings.groundClearance,0,'Spawn must not be lifted above the baseplate');
+  const {local}=pitFrame(meta), [u,v]=local([x,0,z]);
   const building=meta.buildings.pit, fromEntry=u-(building.station-building.mainLength/2);
-  const laneGap=-v-meta.pitLane.widthStuds/2, facadeGap=v-building.front;
-  assert(fromEntry>0 && fromEntry<12 && laneGap>12 && facadeGap>12,'Spawn must be beside the entry end of the garages');
-  // Check every storey, including the overhanging race control roof. The
-  // standing area must be open to the sky and outside both driving lanes.
-  const landing=[x,roadHeight,z,20,1,16,1,...forward,0,1,0];
+  const landing=[x,roadHeight,z,spawnSizeStuds[0]+2*clearanceStuds,1,spawnSizeStuds[1]+2*clearanceStuds,1,1,0,0,0,1,0];
   const obstacles=[...select(plan,[...structureGroups,...drivingGroups,'pitPaint']),...walls.parts];
   assert(!obstacles.some(p=>overlapVertices(p,landing).length),'Obstructed pit spawn');
   const terrain=select(plan,['terrain']), lanes=select(plan,['asphalt','pitLane']);
-  const pavement=terrain.filter(p=>[11,12].includes(p[6]));
-  const top=collisionSampler([...terrain,...lanes]), paved=collisionSampler([...pavement,...lanes]);
-  assert(Math.abs(paved(x,z)-roadHeight)<.001,'Standing height disagrees with apron');
-  let maxStep=0,samples=0;
-  for (let a=-10;a<=10;a+=.5) {
-    let prior;
-    for (let b=v-8;b<=0;b+=.25) {
-      const q=world(u+a,b), h=paved(...q);
-      assert(Number.isFinite(h) && Math.abs(h-top(...q))<.001,'Spawn needs continuous open pavement to the pit');
-      if (prior!=null) maxStep=Math.max(maxStep,Math.abs(h-prior));
-      prior=h;samples++;
+  const top=collisionSampler([...terrain,...lanes]);
+  assert(Math.abs(top(x,z)-roadHeight)<.001,'Spawn ground disagrees with baseplate height');
+  let maxStep=0,samples=0,minHeight=Infinity,maxHeight=-Infinity;
+  for (let across=-40;across<=40;across++) {
+    for (let along=-40;along<=40;along++) {
+      const height=top(x+across,z+along);
+      assert(Number.isFinite(height),'Spawn needs continuous ground across the random landing area');
+      minHeight=Math.min(minHeight,height);maxHeight=Math.max(maxHeight,height);
+      if (across>-40) maxStep=Math.max(maxStep,Math.abs(height-top(x+across-1,z+along)));
+      if (along>-40) maxStep=Math.max(maxStep,Math.abs(height-top(x+across,z+along-1)));
+      samples++;
     }
   }
-  const grass=-meta.settings.groundClearance, plate=[x,grass-.5,z,400,1,400,5,1,0,0,0,1,0];
-  let minPavementCover=Infinity,minTerrainCover=Infinity;
-  for (const part of [...lanes,...pavement]) for (const [a,b] of overlapVertices(plate,part))
-    minPavementCover=Math.min(minPavementCover,topHeight(part,a,b)-grass);
-  for (let i=-200;i<=200;i++) for (let j=-200;j<=200;j++)
-    minTerrainCover=Math.min(minTerrainCover,top(x+i,z+j)-grass);
-  assert(minPavementCover>.25 && minTerrainCover>.1,'Grass plate protrudes through the circuit');
-  assert(maxStep<.12,'Step between spawn and pit');
-  return {fromEntry,laneGap,facadeGap,heightAbovePlate:roadHeight-grass,minPavementCover,minTerrainCover,samples,maxStep};
+  assert(maxStep<.12,'Step within the spawn area');
+  return {fromEntry,sizeStuds:spawnSizeStuds,clearanceStuds,heightAbovePlate:0,minHeight,maxHeight,samples,maxStep};
 }
 
 export function auditKerbCoverage(plan) {

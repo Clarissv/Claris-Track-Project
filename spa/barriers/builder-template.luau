@@ -15,7 +15,7 @@ local CONFIG = {
     Origin = nil, -- Map center at the asphalt surface. nil: grass beneath you.
     Altitude = 0,
     GroundY = nil, -- Optional top height of your existing grass platform.
-    GroundClearance = 0.25, -- Slight lift above the existing grass plate.
+    GroundClearance = 0,
     YawDegrees = 0,
     Scale = 1, -- Additional multiplier; the plan already uses the accepted vehicle scale.
     PlacementInterval = 0.10,
@@ -25,7 +25,7 @@ local CONFIG = {
     FollowDistance = 48,
     FollowHeight = 12,
     FollowSettleTime = 0.12, -- Local moves. Long streaming jumps get extra time.
-    MaxObjects = 1391,
+    MaxObjects = 1395,
     ServerObjectLimit = 10000, -- Local count guard; Jakarta's server save cap is not established by the export.
     SaveObjectLimit = nil, -- Set only to a confirmed Jakarta save limit; includes other placed objects.
     ApplyAppearance = true, -- Color/material controls require the game's Build Tools Plus access.
@@ -696,7 +696,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"walls and fencing",1,1111},{"woodland",1112,1391}}
+local AUTO_GROUPS = {{"walls and fencing",1,1115},{"woodland",1116,1395}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do

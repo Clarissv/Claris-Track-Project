@@ -117,7 +117,7 @@ local function runPublishedPair()
     assert(result.State=="complete",result.Error or result.State)
     local total,wallEnd=result.TotalObjects,#basePlan.parts+1+#sceneryPlan.meta.catalogRoles[1].partIndices
     assert(#builds._children==total and #calls==total-1 and wall.ReusedCount==0)
-    assert(math.abs(root.CFrame.Y-15.05)<.001 and not root.Anchored,"Finished character must be on the apron")
+    assert(math.abs(root.CFrame.Y-7)<.001 and not root.Anchored,"Finished character must stand above the level spawn surface")
     local halfway=#basePlan.parts+1+math.floor(#sceneryPlan.meta.catalogRoles[1].partIndices/2)
     assert(saved[#saved-2].total==halfway and saved[#saved].total==total and saved[#saved-1].total==wallEnd and #wall.AutoSave.history==3,"Scenery saves must bracket woodland")
     assert(scans-starts.scans==2,"One folder index per uninterrupted build, with no per-object scans")

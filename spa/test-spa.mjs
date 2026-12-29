@@ -7,7 +7,7 @@ import {read as load} from './model.mjs';
 import {parseTrackCsv} from '../red-bull-ring/track-geometry.mjs';
 import {auditPitShape,auditStructures,auditPaint,auditFootprints,auditSpawn,validateParts,select,auditKerbCoverage} from './audit.mjs';
 import {auditRacingWidth} from './audit-width.mjs';
-import {applyWidths,edgeCandidates,measureWidths} from './road-width.mjs';
+import {applyWidths,edgeCandidates,measureWidths,wideningSections,wideningTransitionStuds} from './road-width.mjs';
 import {roadProfile} from './road-profile.mjs';
 import {collisionSampler,overlapVertices,topFootprint} from '../red-bull-ring/surface-audit.mjs';
 import {crossSections} from './cross-sections.mjs';
@@ -135,7 +135,9 @@ test('GLB spans widen the road without moving the original route or breaking lap
     assert.deepEqual(q,[p.pos[0],p.pos[1]+plan.meta.groundLift,p.pos[2],p.wr,p.wl,p.s,...p.normal]);
     if (i) for (const k of [3,4]) assert(Math.abs(q[k]-plan.centerline[i-1][k])<.2,'Abrupt width change at '+i);
   }
-  for (const [row,width] of [[0,53.8],[84,64],[150,35.8],[200,35.9],[250,34.5],[400,39.6],[904,34.1],[1350,43.9]]) {
+  assert.deepEqual(plan.meta.roadWidth.widening,{transitionStuds:wideningTransitionStuds,sections:wideningSections});
+  assert(plan.meta.roadWidth.minimum>=40 && plan.meta.roadWidth.maximum<65);
+  for (const [row,width] of [[0,53.8],[84,64],[150,41.8],[200,41.9],[250,44.5],[400,45.6],[904,44.1],[1350,43.9]]) {
     const p=plan.centerline[row*8];
     assert(Math.abs(p[3]+p[4]-width)<.35,'Unexpected asphalt width at row '+row);
   }
@@ -223,14 +225,23 @@ test('the five wall paths stay grounded, connected and clear of the car and arch
   assert.equal(m.structureAudit.headroomStuds,12);
 });
 
-test('the first garage has an open paved spawn, a clear route into pit lane and no exposed plate',()=>{
+test('the full random spawn area stays clear beside the garages and starts level with the baseplate',()=>{
   const audit=auditSpawn(plan,barriers);assert.deepEqual(audit,plan.meta.spawnAudit);
   assert.equal(plan.meta.placementAnchor.name,'pit-apron');
   assert.deepEqual(plan.meta.placementAnchor,barriers.meta.placementAnchor);
-  assert(audit.samples>5000 && audit.maxStep<.05 && audit.minTerrainCover>.5 && audit.minPavementCover>1);
-  assert(audit.fromEntry<10 && audit.laneGap>=14 && audit.facadeGap>=14);
+  assert(audit.samples>6500 && audit.maxStep<.08);
+  assert.deepEqual(audit.sizeStuds,[80,80]);
+  assert.equal(audit.heightAbovePlate,0);
+  assert.equal(plan.meta.placementAnchor.roadHeight,0);
+  assert(audit.fromEntry<-60 && audit.fromEntry>-70);
   const blocked={...plan,meta:{...plan.meta,placementAnchor:{...plan.meta.placementAnchor,position:plan.meta.buildings.pit.center}}};
-  assert.throws(()=>auditSpawn(blocked,barriers),/Spawn/);
+  assert.throws(()=>auditSpawn(blocked,barriers),/spawn/);
+  const raised={...plan,meta:{...plan.meta,placementAnchor:{...plan.meta.placementAnchor,roadHeight:7.8}}};
+  assert.throws(()=>auditSpawn(raised,barriers),/level with the baseplate/);
+  const occupied={...barriers,parts:[...barriers.parts]};
+  const [spawnX,,spawnZ]=plan.meta.placementAnchor.position;
+  occupied.parts.push([spawnX+38,4,spawnZ+38,2,8,2,1,1,0,0,0,1,0]);
+  assert.throws(()=>auditSpawn(plan,occupied),/Obstructed pit spawn/);
 });
 
 test('surveyed native groves, shrubs and trees are grounded beyond the wall paths',()=>{

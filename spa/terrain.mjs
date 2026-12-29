@@ -158,16 +158,14 @@ export function addBanks({plan,road,push},ground,widths) {
 }
 
 export function setDatum({plan}) {
-  // Start on the open apron beside the entry end of the garages. Keep the
-  // flat grass plate below the downhill end of the sloping pit straight.
   const {meta,centerline,parts}=plan, building=meta.buildings.pit;
-  const u=building.station-building.mainLength/2+5, v=(building.front-meta.pitLane.widthStuds/2)/2;
+  const u=building.station-building.mainLength/2-65, v=building.front-110;
   const [x,z]=pitFrame(meta).world(u,v);
-  const pavement=meta.groups.terrain.map(i=>parts[i]).filter(p=>[11,12].includes(p[6]));
-  const y=collisionSampler(pavement)(x,z);
-  if (!Number.isFinite(y)) throw Error('Missing paved spawn beside pit building');
-  const lift=round(7.8-y);
-  meta.placementAnchor={name:'pit-apron',position:[x,0,z],roadHeight:round(y+lift)};
+  const ground=meta.groups.terrain.map(index=>parts[index]);
+  const height=collisionSampler(ground)(x,z);
+  if (!Number.isFinite(height)) throw Error('Missing spawn ground beside pit building');
+  const lift=round(-height);
+  meta.placementAnchor={name:'pit-apron',position:[x,0,z],roadHeight:0,spawnSizeStuds:[80,80],clearanceStuds:4};
   for (const p of parts) p[1]=round(p[1]+lift);
   for (const p of centerline) p[1]+=lift;
   for (const p of meta.pitPoints) p.pos[1]+=lift;

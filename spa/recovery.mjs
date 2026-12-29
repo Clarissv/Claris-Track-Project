@@ -43,7 +43,7 @@ export function addRecovery({plan,road,pit,push},sections) {
     // Beyond a crest two neighbouring verge rectangles overlap the fitted
     // pavement at different grades. Leave headroom under the wider apron.
     const paved=sections[-1][a].paved || sections[1][a].paved || sections[-1][a].outer || sections[1][a].outer;
-    const p=fittedBox(samples,road[a].surfacePlane,sub(road[b].pos,road[a].pos),5,.45,paved?.18:.113,.18);
+    const p=fittedBox(samples,road[a].surfacePlane,sub(road[b].pos,road[a].pos),5,.45,paved?.19:.123,.18);
     emit(p,'verge',a,b); a=b;
   }
   for (let a=0; a<pit.length-1;) {
