@@ -1,11 +1,13 @@
 -- Run the real coordinator, road and scenery builders with the entire release.
 -- The test clock measures explicit waits. Network and rendering cost are zero.
-local function runPublishedPair()
+local function runPublishedPair(mode)
     -- RUNTIME_PLANS
     local function roadBuilder(...)
         -- ROAD_BUILDER
     end
     resetFull()
+    local autoSave=mode~="nosave"
+    serverOwner.Value=autoSave and player.UserId or player.UserId+1
     _G.SpaSaveClock,_G.SpaSlotSave=nil,nil
     calls,clock,pivotCalls,placedCountOverride,pauseAfterFirst={},0,0,nil,false
     root.CFrame=cf(50,5,20)
@@ -22,6 +24,7 @@ local function runPublishedPair()
     -- A grove is a Model with a non-central pivot, its longest axis along Z.
     -- Test the single-part, mesh and grouped catalog cases in one circuit.
     for _,name in ipairs(nativeNames) do
+        if nativeParts[name] then nativeParts[name]:Destroy() end
         local class=name=="Others97" and "Model" or name=="Others107" and "Part" or "MeshPart"
         local obj=child(catalog,class,"guid-"..name)
         nativeParts[name]=obj
@@ -68,6 +71,7 @@ local function runPublishedPair()
         end
     end
     function saveRemote:FireServer(action,slot)
+        assert(autoSave,"Nosave must never send a slot-save request")
         assert(action=="Save" and slot==3)
         if #saved>0 then assert(clock-saved[#saved].at>=31,"Premature save") end
         saved[#saved+1]={at=clock,total=#builds._children}
@@ -103,7 +107,7 @@ local function runPublishedPair()
         seen[name]=(seen[name] or 0)+1
         tree.Parent=builds
     end
-    local result=fullLoader(3)
+    local result=fullLoader(mode)
     assert(result.State=="paused" and result.Stage=="barriers",result.Error or result.State)
     local wall=result.Active
     local checkpoint=checkpointBuilder(nil,"scenery-data")
@@ -119,7 +123,12 @@ local function runPublishedPair()
     assert(#builds._children==total and #calls==total-1 and wall.ReusedCount==0)
     assert(math.abs(root.CFrame.Y-7)<.001 and not root.Anchored,"Finished character must stand above the level spawn surface")
     local halfway=#basePlan.parts+1+math.floor(#sceneryPlan.meta.catalogRoles[1].partIndices/2)
-    assert(saved[#saved-2].total==halfway and saved[#saved].total==total and saved[#saved-1].total==wallEnd and #wall.AutoSave.history==3,"Scenery saves must bracket woodland")
+    if autoSave then
+        assert(saved[#saved-2].total==halfway and saved[#saved].total==total and saved[#saved-1].total==wallEnd and #wall.AutoSave.history==3,"Scenery saves must bracket woodland")
+    else
+        assert(#saved==0 and not _G.SpaBuilder.AutoSave and not wall.AutoSave and _G.SpaSlotSave==nil and _G.SpaSaveClock==nil,"The complete guest build must finish without saving or starting a save cooldown")
+        assert(serverOwner.Value~=player.UserId,"Nosave release must be tested as a guest")
+    end
     assert(scans-starts.scans==2,"One folder index per uninterrupted build, with no per-object scans")
     for i,role in ipairs(sceneryPlan.meta.catalogRoles) do
         if i>1 then assert(seen[role.name]==#role.partIndices,"Missing native placements for "..role.name) end
@@ -127,6 +136,8 @@ local function runPublishedPair()
     end
     local elapsed=clock-starts.time
     assert(elapsed<325,"Excessive stage-two fixed waits")
-    print(string.format("PASS: %d objects, actual paired releases, seven native props, model pause and resume. Stage two %.2f mock seconds, %d character moves, %d folder scans.",total,elapsed,pivotCalls-starts.moves,scans-starts.scans))
+    serverOwner.Value=player.UserId
+    print(string.format("PASS: %d objects, %s, actual paired releases, seven native props, model pause and resume. Stage two %.2f mock seconds, %d character moves, %d folder scans.",total,autoSave and "owner autosave" or "guest nosave without save requests",elapsed,pivotCalls-starts.moves,scans-starts.scans))
 end
-runPublishedPair()
+runPublishedPair(3)
+runPublishedPair("nosave")

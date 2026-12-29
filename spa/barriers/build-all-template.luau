@@ -1,8 +1,11 @@
 -- One fresh-build entry point for the circuit, barriers and native woodland.
-local slot = tonumber((...))
-assert(slot and slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4")
+local mode = (...)
+local autoSave = mode ~= "nosave"
+local slot = autoSave and tonumber(mode) or nil
+assert(not autoSave or slot and slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4, or nosave")
 assert(game.PlaceId == 14005966837 and game:GetService("RunService"):IsClient(), "Run in Jakarta with Build Tools enabled")
 if _G.SpaFullBuild then
+    assert((_G.SpaFullBuild.AutoSaveEnabled ~= false) == autoSave, "The existing full build uses a different save mode; keep its current loader and panel")
     _G.SpaFullBuild.Show()
     return _G.SpaFullBuild
 end
@@ -35,9 +38,11 @@ local network=assert(storage:FindFirstChild("NetworkContainer"),"Enable Build To
 local functions=assert(network:FindFirstChild("RemoteFunctions"),"Enable Build Tools first")
 local counter=assert(functions:FindFirstChild("BuildSaver"),"Build count endpoint is missing")
 assert(workspace:FindFirstChild("EditableBuilds") and counter:InvokeServer("GetPlacedAmount")==1,"Start in a fresh build with only the original grass plate")
-local shared=storage:FindFirstChild("Shared")
-local owner=shared and shared:FindFirstChild("ServerOwner")
-assert(owner and owner.Value==player.UserId,"Only the server owner can run the build and slot autosaves")
+if autoSave then
+    local shared=storage:FindFirstChild("Shared")
+    local owner=shared and shared:FindFirstChild("ServerOwner")
+    assert(owner and owner.Value==player.UserId,"Only the server owner can run slot autosaves; use nosave when building for a friend")
+end
 local objects=storage:FindFirstChild("PlacementObject")
 objects=objects and objects:FindFirstChild("Object")
 assert(objects,"Catalog templates are missing")
@@ -57,13 +62,15 @@ for _,entry in ipairs(catalog) do
     end
 end
 for name,present in pairs(required) do assert(present,"Required catalog is unavailable: "..name) end
-local api={Stage="road",State="ready",Slot=slot,TotalObjects=TOTAL_OBJECTS,Running=false}
+local api={Stage="road",State="ready",Slot=slot,AutoSaveEnabled=autoSave,TotalObjects=TOTAL_OBJECTS,Running=false}
 _G.SpaFullBuild=api
 local heartbeat
 function api.Show() if api.Active then api.Active.Show() end end
 function api.Pause() if api.Active then api.Active.Pause() end end
-local function finalSaveConfirmed(builder)
-    return builder.State=="complete" and builder.NextIndex==builder.Count+1 and builder.AutoSave and
+local function stageConfirmed(builder)
+    if builder.State~="complete" or builder.NextIndex~=builder.Count+1 then return false end
+    if not autoSave then return true end
+    return builder.AutoSave and
         builder.AutoSave.lastSuccess and builder.AutoSave.lastSuccess.confirmedPlanParts==builder.Count and
         builder.AutoSave.lastSuccess.objectCount==builder.ExpectedServerCount
 end
@@ -74,9 +81,9 @@ function api.Resume()
         local ok,reason=pcall(function()
             while true do
                 if not api.Active then
-                    print("[Spa-Francorchamps full build] Starting road and terrain. Slot "..slot.." autosaves enabled.")
+                    print("[Spa-Francorchamps full build] Starting road and terrain. "..(autoSave and "Slot "..slot.." autosaves enabled." or "Automatic saves disabled."))
                     api.Active=roadRun(nil,roadPlan)
-                    api.Active.EnableAutoSave(slot)
+                    if autoSave then api.Active.EnableAutoSave(slot) end
                 end
                 local active=api.Active
                 if active.State~="complete" then
@@ -85,32 +92,28 @@ function api.Resume()
                 end
                 api.State=active.State
                 if active.State~="complete" then return end -- Pause or failure: no automatic resend.
-                assert(finalSaveConfirmed(active),"The current stage needs a confirmed final autosave before continuing")
+                assert(stageConfirmed(active),autoSave and "The current stage needs a confirmed final autosave before continuing" or "The current stage needs all placements confirmed before continuing")
                 assert(active.VerifyServerCount().matches,"Stage/server object count mismatch")
                 if api.Stage=="barriers" then
                     assert(active.ExpectedServerCount==TOTAL_OBJECTS,"Final full-build object count differs")
                     api.State="complete"
                     if heartbeat then heartbeat:Disconnect() end
-                    print("[Spa-Francorchamps full build] DONE: "..TOTAL_OBJECTS.." objects. Circuit, barriers and woodland saved to slot "..slot..".")
+                    print("[Spa-Francorchamps full build] DONE: "..TOTAL_OBJECTS.." objects. "..(autoSave and "Circuit, barriers and woodland saved to slot "..slot.."." or "Build complete. Ask the server owner to save through the build-slot UI."))
                     return
                 end
-                print("[Spa-Francorchamps full build] Road saved. Starting barriers and woodland.")
+                print("[Spa-Francorchamps full build] "..(autoSave and "Road saved." or "Road complete.").." Starting barriers and woodland.")
                 api.Active=barrierRun(nil,barrierPlan)
                 api.Stage="barriers"
                 local gui=player:FindFirstChild("PlayerGui")
                 local oldPanel=gui and gui:FindFirstChild("SpaBuilderPanel")
                 if oldPanel then oldPanel.Enabled=false end
-                -- Save midway through the walls, at the last fence and at the
-                -- end of the forest. Each save still waits for confirmation.
-                api.Active.EnableAutoSave(slot)
+                if autoSave then api.Active.EnableAutoSave(slot) end
             end
         end)
         api.Running=false
         if not ok then
             api.State,api.Error="stopped",tostring(reason)
-            -- A failed handoff after a successful save requires explicit
-            -- review. Heartbeat must not repeat the count query every frame.
-            if api.Active and finalSaveConfirmed(api.Active) then api.HandoffFailure=api.Active end
+            if api.Active and stageConfirmed(api.Active) then api.HandoffFailure=api.Active end
             warn("[Spa-Francorchamps full build] Stopped: "..api.Error..". Review the panel before resuming.")
         end
     end)
@@ -119,7 +122,7 @@ end
 -- A user can pause/resume through the existing stage panel. Once its resumed
 -- build completes, perform the same checked handoff without another loadstring.
 heartbeat=game:GetService("RunService").Heartbeat:Connect(function()
-    if not api.Running and api.Active and api.State~="complete" and finalSaveConfirmed(api.Active) and api.HandoffFailure~=api.Active then api.Resume() end
+    if not api.Running and api.Active and api.State~="complete" and stageConfirmed(api.Active) and api.HandoffFailure~=api.Active then api.Resume() end
 end)
-print("[Spa-Francorchamps full build] "..TOTAL_OBJECTS.." placed objects including grass; saves replace slot "..slot..". Stand outside your vehicle; your character follows the placements for streaming.")
+print("[Spa-Francorchamps full build] "..TOTAL_OBJECTS.." placed objects including grass; "..(autoSave and "saves replace slot "..slot.."." or "automatic saves disabled; the server owner saves afterward.").." Stand outside your vehicle; your character follows the placements for streaming.")
 return api.Resume()

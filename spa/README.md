@@ -49,6 +49,22 @@ then confirms the completed save in slot **3**. Slot 3 is overwritten.
 Placement and saves are checked; uncertain placements stop for review.
 Use the build panel to pause or resume in the same session.
 
+## Build without autosave
+
+To build on a friend's server, use the same fresh-build setup and enable
+Build Tools with the server's normal building permission:
+
+```lua
+loadstring(game:HttpGet("https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/build-all.lua"))("nosave")
+```
+
+This completes the road, terrain, barriers and woodland without enabling
+autosave or sending any slot-save requests. It verifies each completed
+stage before continuing and supports the same pause/resume panel. After
+the final **DONE** message, the server owner saves through the game's
+normal build-slot UI. No save-slot argument is needed. An existing full
+build must keep its original save mode.
+
 The loader pins the matching road and barrier releases. Load the updated
 GitHub files before running it. Do not use a road-only loader for the full
 build. Geometry and mocked runtime tests cannot establish live vehicle
