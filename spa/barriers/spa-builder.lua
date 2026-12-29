@@ -26,7 +26,7 @@ local CONFIG = {
     FollowDistance = 48,
     FollowHeight = 12,
     FollowSettleTime = 0.75,
-    MaxObjects = 1104,
+    MaxObjects = 1111,
     ServerObjectLimit = 10000, -- Local count guard; Jakarta's server save cap is not established by the export.
     SaveObjectLimit = nil, -- Set only to a confirmed Jakarta save limit; includes other placed objects.
     ApplyAppearance = true, -- Color/material controls require the game's Build Tools Plus access.
@@ -745,7 +745,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"walls",1,722},{"railEdges",723,916},{"fencing",917,1104}}
+local AUTO_GROUPS = {{"walls",1,721},{"railEdges",722,916},{"fencing",917,1111}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do

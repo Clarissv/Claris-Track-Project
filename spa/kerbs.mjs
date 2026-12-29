@@ -6,11 +6,12 @@ import {station,fittedBox,stripSpans,onPlane} from './strips.mjs';
 // Stripe cadence follows the kerb arc independently of the road's ramp ends.
 // Feather the first and last few studs into the verge. Keep the inner edge
 // flush even where the road rectangles extend under the raised outer edge.
-export function addContinuousKerbs(points,ranges,pitParts,settings,push) {
+export function addContinuousKerbs(points,ranges,pitParts,settings,push,inside) {
   const spans=[],runs=[],w=settings.curbWidth, h=settings.curbHeight;
   for (const range of ranges) {
     const {side}=range, start=range.start*2, end=range.end*2;
-    const line=points.slice(start,end+1), edge=p=>side*(side>0?p.wr:p.wl);
+    const apex=side===-1 && start===inside.start && end===inside.end;
+    const line=(apex ? inside.line : points).slice(start,end+1), edge=p=>side*(side>0?p.wr:p.wl);
     const mid=line.map(p=>station(p,edge(p)+side*w/2)), arc=[0];
     for (let i=1; i<line.length; i++) arc.push(arc.at(-1)+Math.hypot(...sub(mid[i],mid[i-1])));
     const length=arc.at(-1), stripe=length/Math.max(2,Math.round(length/13));
@@ -20,13 +21,13 @@ export function addContinuousKerbs(points,ranges,pitParts,settings,push) {
       // Limit the feather to the first and last few studs. Extending the
       // rise over a long rectangle would bury the body of the first stripe.
       const stop=arc[a]<4.5 ? 5 : arc[a]<length-5.5 ? length-5 : length;
-      while (b<line.length-1 && line[b].roadPlane.id===line[a].roadPlane.id && arc[b]<stop-.8) b++;
+      while (b<line.length-1 && line[b].surfacePlane.id===line[a].surfacePlane.id && arc[b]<stop-.8) b++;
       stripes.push(...stripSpans(mid,a,b,{length:16,horizontal:.16,vertical:.09}));
       a=b;
     }
     let last=0, shade=9;
     for (const [u,v] of stripes) {
-      const plane=line[u].roadPlane;
+      const plane=line[u].surfacePlane;
       const center=mid[(u+v)>>1], [ax,,az]=sub(mid[v],mid[u]), [bx,,bz]=sub(line[v].pos,line[u].pos);
       // Inside a tight hairpin the offset curve briefly reverses. Its own
       // tangent would reverse the camber and put the outer edge underground.
@@ -54,15 +55,8 @@ export function addContinuousKerbs(points,ranges,pitParts,settings,push) {
       part[5] += .16;
       const pieces=pitParts.some(p=>overlapVertices(part,p).length)?trimKerbAtPit(part,pitParts,.06,true):[part];
       for (const p of pieces) spans.push({index:push('curbs',p),side,start:start+u,end:start+v});
-      // Normals cross inside La Source. Keep the underlying kerb below both
-      // traffic lanes. A thin, non-colliding cap carries the stripe across
-      // the overlap without adding a raised obstacle to the exit.
-      if (side===-1 && start+v>=640 && start+u<=653) {
-        const cap=fittedBox(samples,plane,[dx,0,dz],color,.025,-.024,.12);
-        spans.push({index:push('curbs',cap,true),side,start:start+u,end:start+v,paint:true});
-      }
     }
-    runs.push({side,start,end,arc});
+    runs.push({side,start,end,arc,...(apex ? {edge:'laSource'} : {})});
   }
   return {spans,runs};
 }

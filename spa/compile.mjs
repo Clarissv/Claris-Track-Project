@@ -22,7 +22,7 @@ function finalize({plan}) {
   meta.catalogRoles=[{name:'Others75',appearance:'color',partIndices:roadTiles}];
   meta.terrain.nativePavedParts=roadTiles.length-meta.groups.asphalt.length-meta.groups.pitLane.length;
   const widths=centerline.slice(0,-1).map(q=>q[3]+q[4]);
-  meta.roadWidth={minimum:Math.min(...widths),maximum:Math.max(...widths),source:'source/Spa.csv',
+  meta.roadWidth={...meta.roadWidth,minimum:Math.min(...widths),maximum:Math.max(...widths),
     minimumRow:widths.indexOf(Math.min(...widths))/8,maximumRow:widths.indexOf(Math.max(...widths))/8};
   const min=[Infinity,Infinity,Infinity],max=min.map(n=>-n);
   for (const p of parts) for (const q of boxCorners(p)) for (let i=0;i<3;i++) {
@@ -38,7 +38,7 @@ export function compileSpa() {
   if (ground.sourceSha256!==ref.sourceSha256 || survey.sections.length!==ref.points.length-1)
     throw Error('Inconsistent GLB extraction');
   const project=compileTrack(ref,features,survey),{plan}=project;
-  const sections=crossSections(survey),widths=addRecovery(project,sections);
+  const sections=crossSections(survey,plan.centerline),widths=addRecovery(project,sections);
   addPaddock(project);
   addBanks(project,ground,widths);
   addArchitecture(project,survey.landmarks);
@@ -56,7 +56,7 @@ if (process.argv[1]===fileURLToPath(import.meta.url)) {
   // Only replace the working build once the complete road and wall pair passes.
   fs.writeFileSync(new URL('spa-plan.json',here),JSON.stringify(plan));
   fs.writeFileSync(new URL('generation-report.json',here),JSON.stringify(m,null,2)+'\n');
-  console.log(JSON.stringify({parts:m.partCount,groups:m.groupCounts,width:m.roadWidth,
+  console.log(JSON.stringify({parts:m.partCount,groups:m.groupCounts,width:m.roadWidth,fitted:m.widthAudit,
     total:m.barrierAudit.combinedObjects,pit:m.pitShape,cover:m.coverAudit,spawn:m.spawnAudit,
     driving:m.drivingAudit,car:m.lowClearanceAudit,step:m.shoulderAudit.maxStepStuds},null,2));
 }

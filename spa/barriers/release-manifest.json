@@ -1,56 +1,56 @@
 {
   "format": "spa-github-release-v1",
-  "version": "ceb47a03008463adbe09",
-  "partsSha256": "8c481f6bf5393b0ba3474991afb73c4705a198b521ba48ff070f32ab0e7503d9",
-  "partCount": 1104,
-  "totalWithExistingGrass": 1105,
-  "combinedObjects": 9187,
-  "requiredBase": "d24427d6ded2602e9bc4",
+  "version": "674b921c19f8db41dcc9",
+  "partsSha256": "82be10b4f2d6138622247f96b9fc0d769892e44e35233da136034f1c61f4399b",
+  "partCount": 1111,
+  "totalWithExistingGrass": 1112,
+  "combinedObjects": 9216,
+  "requiredBase": "dd36ee04f2aafeb9120e",
   "files": [
     {
-      "path": "releases/ceb47a03008463adbe09/spa-builder.lua",
+      "path": "releases/674b921c19f8db41dcc9/spa-builder.lua",
       "bytes": 70335,
-      "sha256": "daba5f3696b5fb60443b3809eeb10e73bfce40a44a5235bc8ae14174ec203a64"
+      "sha256": "d801886d5630d121129424dee1327c00653adc577fe9128ced5af667a437cdfb"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/runtime-plan.json",
-      "bytes": 128498,
-      "sha256": "074685934bb02f745af8d9e785d30e642d35ec6963ac0abd78445bd2d10dbdb5"
+      "path": "releases/674b921c19f8db41dcc9/runtime-plan.json",
+      "bytes": 129367,
+      "sha256": "4f521871c6c0e010bb881a67c9fbcde02353503c5baf02469780f16777d61650"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/spa-save.lua",
+      "path": "releases/674b921c19f8db41dcc9/spa-save.lua",
       "bytes": 6120,
       "sha256": "575a519ee4bd247c44108ce16d145718a1fe46d01e422c00093e97dd086a9cae"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/spa-checkpoint.lua",
+      "path": "releases/674b921c19f8db41dcc9/spa-checkpoint.lua",
       "bytes": 2989,
       "sha256": "1e7b598c24be6a232a9b6c17b931f72759dad7809e34e3c09312cc1e4bf618b6"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/spa-diagnose.lua",
+      "path": "releases/674b921c19f8db41dcc9/spa-diagnose.lua",
       "bytes": 5168,
       "sha256": "38cad6cac1aaa2d815d1b1badbbc69d24a5083a1aec00758c01313e2589764d1"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/spa-continue.lua",
+      "path": "releases/674b921c19f8db41dcc9/spa-continue.lua",
       "bytes": 4844,
       "sha256": "df13ff2298d66b087d7de00ea5f5a06553f5de1a72a2b11a0e65b60e0098c583"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/build-all-template.luau",
+      "path": "releases/674b921c19f8db41dcc9/build-all-template.luau",
       "bytes": 6614,
       "sha256": "701965490cafe309eacd7673071303e26012ba0b2ff25e2822508301b2f3d8e4"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/loader.lua",
+      "path": "releases/674b921c19f8db41dcc9/loader.lua",
       "bytes": 2653,
-      "sha256": "4f024843fdd31d80f83c4b41aa8fbd66d4b08adaec3b39bedfd2ca7c1e5d9779"
+      "sha256": "98f1ba22c0519016a486f8334dc4e6970a8b2ff64dc4f5d035ee0a3d24ae64a1"
     },
     {
-      "path": "releases/ceb47a03008463adbe09/build-all.lua",
+      "path": "releases/674b921c19f8db41dcc9/build-all.lua",
       "bytes": 6787,
-      "sha256": "55728b87ccd0393bfc5447c24723ce20d971d0435222154b20ddcf6195f4be1e"
+      "sha256": "1e545b8a9b0e276127e8f9d9878168f4db7ef0e667b338e869dd85abea064583"
     }
   ]
 }

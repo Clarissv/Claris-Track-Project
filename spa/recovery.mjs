@@ -115,7 +115,7 @@ export function addRecovery({plan,road,pit,push},sections) {
   // The GLB Bus Stop gravel bed stretches from the short return wall to
   // the diagonal outside boundary. Narrow bands preserve its tapered ends.
   for (let i=0; i<56; i++) {
-    const u=-110+2.5*i, top=144-.042*u, bottom=Math.min(242+(u+54)*1.74,208-(u+11)*.695);
+    const u=-110+2.5*i, top=153-.042*u, bottom=Math.min(242+(u+54)*1.74,208-(u+11)*.695);
     if (bottom>top) apron([u,top],[u,bottom],2.55,8,1366,1382,true);
   }
   apron([-91,282],[42,184],40,11,1350,1380,true);

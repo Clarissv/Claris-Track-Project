@@ -64,7 +64,7 @@ export function fitBarriers(base) {
   const survey=read('source/trackside.json');
   if (survey.sourceSha256!==base.meta.sourceSha256 || survey.centerlineSha256!==base.meta.centerlineSha256)
     throw Error('Barriers and road use different sources');
-  const ground=surfaceOf(base), sections=crossSections(survey);
+  const ground=surfaceOf(base), sections=crossSections(survey,base.centerline);
   const paths=contours(base,sections).map(c=>fitPath(c,ground));
   const parts=[],chains=[],runs=[],ribs=[];
   for (const {name,spans,closed} of paths) {

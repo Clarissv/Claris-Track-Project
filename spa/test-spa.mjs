@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {pitFrame} from './frames.mjs';
+import {pitFrame,roadFrames} from './frames.mjs';
+import {station} from './strips.mjs';
 import {read as load} from './model.mjs';
 import {parseTrackCsv} from '../red-bull-ring/track-geometry.mjs';
-import {auditPitShape,auditStructures,auditPaint,auditFootprints,auditSpawn,validateParts,select} from './audit.mjs';
+import {auditPitShape,auditStructures,auditPaint,auditFootprints,auditSpawn,validateParts,select,auditKerbCoverage} from './audit.mjs';
+import {auditRacingWidth} from './audit-width.mjs';
+import {applyWidths,edgeCandidates,measureWidths} from './road-width.mjs';
+import {roadProfile} from './road-profile.mjs';
+import {collisionSampler,overlapVertices,topFootprint} from '../red-bull-ring/surface-audit.mjs';
 import {crossSections} from './cross-sections.mjs';
 import {auditBarriers,checksum} from './barriers/generate-reference.mjs';
-import {auditKerbCoverage} from '../red-bull-ring/audit-driving.mjs';
 import {runtimePlan} from './make-package.mjs';
 import {sha} from '../red-bull-ring/reference.mjs';
 import {intersectsDomain} from '../red-bull-ring/clear-start/domain.mjs';
@@ -79,23 +83,89 @@ test('real barrier paths produce concrete parts clear of all driving solids',()=
   assert(barriers.meta.catalogRoles.every(r=>r.name==='Others68'));
   const roads=select(plan,['asphalt','pitLane','curbs']);
   assert.equal(volumeAudit({parts:roads},barriers.parts).intersections.length,0);
+  // Also check the rectangular overhangs beyond nominal lane widths.
+  const padded=select(plan,['asphalt','pitLane']).map(p=>p.map((v,k)=>k===3||k===5 ? v+12 : v));
+  assert.equal(volumeAudit({parts:padded},barriers.parts).intersections.length,0);
   assert(barriers.meta.audit.maxGroundGap<0);assert(barriers.meta.audit.minVisible>=2.5);
   assert.equal(barriers.meta.audit.combinedObjects,plan.parts.length+barriers.parts.length+1);
   assert(barriers.meta.audit.combinedObjects<9500);
 });
 
 
-test('both asphalt widths match all original CSV rows in the aligned coordinate frame',()=>{
+test('the GLB survey pairs racing stripes, ignoring service lanes and transverse paint',()=>{
+  const left=edgeCandidates([
+    {role:'paint',lo:4.429,hi:4.5},{role:'paint',lo:4.5,hi:4.695},
+    {role:'paint',lo:9.886,hi:10.136},{role:'paint',lo:1,hi:3},
+    {role:'asphalt',lo:0,hi:4.695},{role:'kerb',lo:4.695,hi:5.9},
+  ]);
+  const right=edgeCandidates([{role:'paint',lo:5.065,hi:5.331},{role:'asphalt',lo:0,hi:5.331}]);
+  const pair=measureWidths([[left,right]],{...source,points:[source.points[150*4]]});
+  assert.deepEqual(pair.edges,[[4.695,5.331]]);
+  const survey=read('source/road-edges.json');
+  assert.deepEqual(survey.edges[150*4],pair.edges[0]);
+  assert.equal(survey.edges[77*4],null,'Discard the oblique cut across La Source');
+  assert.equal(survey.edges[300*4],null,'Bridge the service crossing above Raidillon');
+  assert.equal(survey.measured,survey.edges.filter(Boolean).length);
+  assert(survey.measured>.95*survey.edges.length);
+  assert.throws(()=>applyWidths(plan.centerline,source,{...survey,sourceSha256:'wrong'}),/survey/);
+  assert.throws(()=>applyWidths(plan.centerline,source,{...survey,edges:survey.edges.map(()=>null)}),/Incomplete/);
+});
+
+test('GLB spans widen the road without moving the original route or breaking lap closure',()=>{
   const csv=parseTrackCsv(fs.readFileSync(new URL('source/Spa.csv',import.meta.url),'utf8'));
+  const {road,roadWidth}=roadProfile(source);
   assert.equal(plan.centerline.length,8*csv.length+1);
+  assert.equal(roadWidth.metresPerWidthStud,.28);
+  assert.equal(plan.meta.roadWidth.source,'source/road-edges.json');
+  assert.equal(plan.meta.roadWidth.measured,roadWidth.measured);
   for (const [i,row] of csv.entries()) {
-    const p=plan.centerline[i*8],s=source.studsPerMetre;
-    const widths=source.alignment.reflection===1 ? row.slice(2) : row.slice(2).reverse();
-    assert(Math.abs(widths[0]*s-p[3])<1e-7 && Math.abs(widths[1]*s-p[4])<1e-7,'Width at row '+i);
+    const p=plan.centerline[i*8];
+    assert(p[3]+p[4]>(row[2]+row[3])*source.studsPerMetre,'Wider at row '+i);
+  }
+  for (const [i,p] of road.entries()) {
+    const q=plan.centerline[i];
+    assert.deepEqual(q,[p.pos[0],p.pos[1]+plan.meta.groundLift,p.pos[2],p.wr,p.wl,p.s,...p.normal]);
+    if (i) for (const k of [3,4]) assert(Math.abs(q[k]-plan.centerline[i-1][k])<.2,'Abrupt width change at '+i);
+  }
+  for (const [row,width] of [[0,53.8],[84,64],[150,35.8],[200,35.9],[250,34.5],[400,39.6],[904,34.1],[1350,43.9]]) {
+    const p=plan.centerline[row*8];
+    assert(Math.abs(p[3]+p[4]-width)<.35,'Unexpected asphalt width at row '+row);
   }
   assert.deepEqual(plan.centerline[0].slice(0,5),plan.centerline.at(-1).slice(0,5));
-  assert(plan.meta.roadWidth.minimum>21 && plan.meta.roadWidth.minimum<22);
-  assert(plan.meta.roadWidth.maximum>44 && plan.meta.roadWidth.maximum<45);
+});
+
+test('the fitted road keeps 32 clear studs between stripes, with openings only at the pit',()=>{
+  const audit=auditRacingWidth(plan);
+  assert.deepEqual(audit,plan.meta.widthAudit);
+  assert(audit.samples>40000 && audit.openings>0 && audit.openings<200);
+  assert(audit.minClearStuds>=32 && audit.maxAsphaltStuds<=19/.28);
+  assert(audit.clearAtRow[150]>=34 && audit.clearAtRow[0]>=52);
+  assert(audit.clearAtRow[84]>60 && audit.clearAtRow[400]>38);
+  const m=plan.meta,car=m.wideClearanceAudit;
+  assert.equal(car.missing,0);assert(car.maxCrestRiseStuds<.08 && car.maxOverhangRiseStuds<.08);
+  assert.equal(m.circuitDetails.pitStripeJoins.length,4);
+  for (const {main,pit} of m.circuitDetails.pitStripeJoins)
+    assert(overlapVertices(plan.parts[main],plan.parts[pit]).length>0);
+  const missing=m.edgeMarkingSegments.find(s=>s.side===1 && s.start<150*8 && s.end>=150*8);
+  const broken={...plan,meta:{...m,edgeMarkingSegments:m.edgeMarkingSegments.filter(s=>s!==missing)}};
+  assert.throws(()=>auditRacingWidth(broken),/Missing right stripe/);
+});
+
+test('three 8 by 19 stud reference cars with 1.5-stud gaps fit on the Eau Rouge descent',()=>{
+  const road=roadFrames(plan),asphalt=collisionSampler(select(plan,['asphalt']));
+  const stripes=select(plan,['edgeMarkings']);
+  for (let i=145*8;i<=200*8;i+=4) {
+    const p=road[i],middle=(p.wr-p.wl)/2;
+    for (const offset of [-9.5,0,9.5]) {
+      const [x,y,z]=station(p,middle+offset);
+      const car=[x,y,z,8,.1,19,1,...p.right,0,1,0];
+      for (const [u,v] of topFootprint(car)) assert(Number.isFinite(asphalt(u,v)),'Off road at '+i/8);
+      for (const stripe of stripes) {
+        if (Math.hypot(stripe[0]-x,stripe[2]-z)>12+stripe[5]/2) continue;
+        assert.equal(overlapVertices(car,stripe).length,0,'Over the line at '+i/8);
+      }
+    }
+  }
 });
 
 test('native Others75 covers the whole road, pit, paddock and all paved recovery slabs',()=>{
@@ -107,7 +177,7 @@ test('native Others75 covers the whole road, pit, paddock and all paved recovery
   for(const s of m.terrain.edgeSpans) if(['paved','pitApron'].includes(s.kind)) assert(mapped.has(s.index));
   assert.deepEqual(barriers.meta.catalogRoles[0].partIndices,barriers.parts.map((_,i)=>i));
   assert(!Object.keys(m.groups).some(name=>/tree|grove/i.test(name)));
-  const cover=auditFootprints(plan,crossSections(load('source/trackside.json')));
+  const cover=auditFootprints(plan,crossSections(load('source/trackside.json'),plan.centerline));
   assert.deepEqual(cover,m.coverAudit);assert.equal(cover.grassIntrusions,0);assert.equal(cover.missing,0);
   assert(cover.pavedSamples>600000 && cover.gravelSamples>350000);
   assert(m.terrainClearance.maxProtrusionStuds<0);
@@ -115,11 +185,16 @@ test('native Others75 covers the whole road, pit, paddock and all paved recovery
 
 test('complete kerb bodies, visible markings and no colliding paint across either lane',()=>{
   const m=plan.meta,coverage=auditKerbCoverage(plan),visual=new Set(m.nonCollidingPartIndices);
+  assert.deepEqual(coverage,m.kerbCoverage);
+  assert.equal(m.kerbRuns.filter(r=>r.edge==='laSource').length,1);
   assert.equal(coverage.uncovered,0);assert.equal(coverage.buriedBodySamples,0);assert(coverage.minBodyRiseStuds>.01);
   for(const key of ['edgeMarkings','pitMarkings','startFinish','gridPaint','pitPaint','carpet']) {
     assert(m.groups[key].length>0 && m.groups[key].every(i=>visual.has(i)));
   }
   for(const i of [...m.groups.asphalt,...m.groups.pitLane,...m.groups.terrain]) assert(!visual.has(i));
+  const pavement=collisionSampler(select(plan,['asphalt','pitLane']));
+  for (const part of select(plan,['carpet'])) for (const [x,z] of topFootprint(part))
+    assert(!Number.isFinite(pavement(x,z)),'Green carpet overlaps a lane');
   assert.deepEqual(auditPaint(plan),m.paintAudit);
 });
 
@@ -128,13 +203,15 @@ test('the five wall paths stay grounded, connected and clear of the car and arch
   assert.deepEqual(audit,plan.meta.barrierAudit);assert.deepEqual(audit,barriers.meta.audit);
   assert.equal(barriers.meta.runs.filter(r=>r.closed).length,2);
   assert.deepEqual(barriers.meta.runs.map(r=>r.name),['outer','inner','pitDivider','busStop','pitExit']);
-  assert(audit.joins>700 && audit.attachedFenceParts>150 && audit.minPitClearanceStuds>=6);
+  assert(audit.joins>700 && audit.attachedFenceParts>150 && audit.minPitClearanceStuds>=6 && audit.minRoadClearanceStuds>=6);
   assert.equal(audit.drivingSolidIntersections,0);
   assert.equal(barriers.meta.nonCollidingPartIndices.length,audit.attachedFenceParts);
   assert.deepEqual(auditStructures(plan,barriers),plan.meta.structureAudit);
   const m=plan.meta;
   assert.equal(m.buildings.pit.bays.length,32);assert.equal(m.circuitDetails.pitBoxes.length,16);
   assert.equal(m.circuitDetails.gridPositions,32);assert.equal(m.circuitDetails.gantry.lights,10);
+  assert(m.circuitDetails.gantry.spanStuds>m.circuitDetails.gridWidthStuds+30);
+  assert(m.circuitDetails.checks>=28 && m.circuitDetails.checks%2===0);
   assert.equal(m.circuitDetails.brakingBoards.length,15);
   assert(m.structureAudit.maximumFloorError<.08);
   assert.equal(m.structureAudit.headroomStuds,12);

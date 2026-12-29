@@ -4,12 +4,15 @@ import {dot} from '../red-bull-ring/track-geometry.mjs';
 import {boxesOverlap,volumeAudit,clearanceAudit} from '../red-bull-ring/bulk-terrain.mjs';
 import {collisionSampler,topHeight} from '../red-bull-ring/surface-audit.mjs';
 import {intersectsDomain} from '../red-bull-ring/clear-start/domain.mjs';
-import {auditDriving,auditKerbCoverage,auditPitConnections} from '../red-bull-ring/audit-driving.mjs';
+import {auditDriving,auditKerbCoverage as auditRuns,auditPitConnections} from '../red-bull-ring/audit-driving.mjs';
 import {auditLowClearance} from '../red-bull-ring/clear-start/compact/audit-low-clearance.mjs';
 import {auditShoulders,auditPitShoulders} from '../red-bull-ring/clear-start/compact/audit-shoulders.mjs';
 import {auditIntegratedAprons} from './integrated-aprons.mjs';
 import {pitFrame,roadFrames} from './frames.mjs';
 import {station} from './strips.mjs';
+import {edgeInset,metresPerWidthStud} from './road-width.mjs';
+import {auditRacingWidth} from './audit-width.mjs';
+import {laSourceEdge} from './la-source.mjs';
 
 export const structureGroups=['pitBuildings','mainStand','raidillonStand','gantry','distanceBoards'];
 export const drivingGroups=['asphalt','pitLane','curbs'];
@@ -85,8 +88,21 @@ export function auditSpawn(plan) {
   return {perimeter,samples,maxRim,maxStep,missing};
 }
 
+export function auditKerbCoverage(plan) {
+  // Probe the actual tangent curve for the inside kerb only. The outer
+  // kerb at the same stations still follows the original CSV normals.
+  const {start,end,line}=laSourceEdge(roadFrames(plan));
+  const offset=plan.centerline.length-start;
+  const centerline=plan.centerline.concat(line.slice(start,end+1).map(p=>[...p.pos,0,0,p.s,...p.normal]));
+  const kerbRuns=plan.meta.kerbRuns.map(r=>r.edge==='laSource' ? {...r,start:start+offset,end:end+offset} : r);
+  const result=auditRuns({...plan,centerline,meta:{...plan.meta,kerbRuns}});
+  for (const key of ['worst','worstBody']) if (result[key]?.index>=plan.centerline.length) result[key].index-=offset;
+  return result;
+}
+
 export function auditPaint(plan) {
   const {meta:m,parts}=plan,road=roadFrames(plan);
+  const inside=laSourceEdge(road);
   const surface=collisionSampler(select(plan,['asphalt','pitLane','terrain']));
   const lines=collisionSampler(select(plan,['edgeMarkings','pitMarkings']));
   let samples=0,minimum=Infinity,maximum=-Infinity;
@@ -96,7 +112,8 @@ export function auditPaint(plan) {
   }
   for (const [spans,line] of [[m.edgeMarkingSegments,road],[m.pitMarkingSegments,m.pitPoints]]) {
     for (const {start,end,side} of spans) for (let i=start;i<=end;i++) {
-      const p=line[i],[x,,z]=station(p,side*((side>0?p.wr:p.wl)-.55));
+      const p=side<0 && line===road ? inside.line[i] ?? line[i] : line[i];
+      const [x,,z]=station(p,side*((side>0?p.wr:p.wl)-edgeInset));
       record(lines(x,z)-surface(x,z));
     }
   }
@@ -180,10 +197,14 @@ export function auditCircuit(plan,walls,sections) {
   // continuous floor layer after the independent 3D clearance checks above.
   const ground={...plan,parts:plan.parts.slice(0,m.groups.terrain.at(-1)+1)};
   m.drivingAudit=auditDriving(ground);
+  m.widthAudit=auditRacingWidth(plan);
+  assert(m.widthAudit.minClearStuds>=32 && m.widthAudit.maxAsphaltStuds<=19/metresPerWidthStud,
+    'Fitted Spa road width out of range '+JSON.stringify(m.widthAudit));
   m.kerbCoverage=auditKerbCoverage(plan);
   m.pitConnections=auditPitConnections(plan);
   m.pitShape=auditPitShape(plan);
   m.lowClearanceAudit=auditLowClearance(plan,{stride:1,spacing:.5});
+  m.wideClearanceAudit=auditLowClearance(plan,{stride:1,spacing:.5,kinds:['main'],offsets:[-12,-9,9,12]});
   m.shoulderAudit=auditShoulders(ground);
   m.pitShoulderAudit=auditPitShoulders(ground);
   m.runoffTransitionAudit=auditIntegratedAprons(ground);
@@ -196,8 +217,8 @@ export function auditCircuit(plan,walls,sections) {
   assert(m.pitShape.entryRadius>60 && m.pitShape.exitRadius>60 && m.pitShape.straightDeviation<1e-6);
   assert(m.pitShape.entryDegrees<.2 && m.pitShape.exitDegrees<.2);
   for (const a of Object.values(m.pitConnections)) assert(!a.uncovered && a.maxSurfaceStepStuds<.001);
-  const car=m.lowClearanceAudit;
-  assert(!car.missing && car.maxCrestRiseStuds<.08 && car.maxOverhangRiseStuds<.08,JSON.stringify(car));
+  for (const car of [m.lowClearanceAudit,m.wideClearanceAudit])
+    assert(!car.missing && car.maxCrestRiseStuds<.08 && car.maxOverhangRiseStuds<.08,JSON.stringify(car));
   for (const a of [m.shoulderAudit,m.runoffTransitionAudit,m.pitShoulderAudit]) {
     assert(!a.missing && a.maxStepStuds<.4 && a.maxDropStuds<.4,JSON.stringify(a));
   }

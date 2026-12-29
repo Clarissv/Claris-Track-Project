@@ -600,7 +600,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"asphalt",1,1085},{"pitLane",1086,1168},{"edgeMarkings",1169,2271},{"pitMarkings",2272,2339},{"curbs",2340,3406},{"startFinish",3407,3407},{"terrain",3408,6477},{"pitBuildings",6478,6995},{"mainStand",6996,7190},{"raidillonStand",7191,7376},{"gridPaint",7377,7492},{"pitPaint",7493,7607},{"carpet",7608,7826},{"gantry",7827,7875},{"distanceBoards",7876,8082}}
+local AUTO_GROUPS = {{"asphalt",1,1090},{"pitLane",1091,1173},{"edgeMarkings",1174,2265},{"pitMarkings",2266,2329},{"curbs",2330,3369},{"startFinish",3370,3370},{"terrain",3371,6440},{"pitBuildings",6441,6958},{"mainStand",6959,7153},{"raidillonStand",7154,7339},{"gridPaint",7340,7465},{"pitPaint",7466,7589},{"carpet",7590,7848},{"gantry",7849,7897},{"distanceBoards",7898,8104}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do

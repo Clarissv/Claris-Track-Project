@@ -1,3 +1,5 @@
+import {read} from './model.mjs';
+
 // Distances here are from the centreline, in studs. Row numbers refer to
 // Spa.csv. One side of the course can have tarmac, a gravel bed AND a wall.
 const clamp = (v,lo,hi) => Math.max(lo,Math.min(hi,v));
@@ -124,6 +126,29 @@ function surveySide(sections, col) {
   return result;
 }
 
-export function crossSections(survey) {
-  return {'-1':surveySide(survey.sections,0), '1':surveySide(survey.sections,1)};
+// Keep the space *outside* each original racing edge when widening the
+// asphalt. Move the entire recovery strip, including its gravel bed, as a
+// unit. Ease out the wall displacement where wide escape roads lead to
+// fixed structures such as the Raidillon stand.
+export function crossSections(survey,centerline) {
+  const ref=read('source/spa-reference.json'), n=centerline.length-1;
+  if (survey.sections.length*2!==n || ref.points.length!==survey.sections.length+1)
+    throw Error('Spa road and shoulder sampling differ');
+  const result={};
+  for (const side of [-1,1]) {
+    const rows=result[side]=surveySide(survey.sections,side===1 ? 1 : 0);
+    const field=side===1 ? 'wr' : 'wl';
+    const change=centerline.map((q,i)=>{
+      const a=ref.points[i>>1],b=ref.points[(i+1)>>1];
+      return q[side===1 ? 3 : 4]-(a[field]+b[field])/2;
+    });
+    for (const [i,s] of rows.entries()) {
+      let amount=0;
+      for (let k=-12;k<=12;k++) amount+=change[(i+n+k)%n]*(13-Math.abs(k))/169;
+      const shift=Math.max(0,amount);
+      s.radius+=shift*clamp((90-s.radius)/28,0,1);
+      for (const key of ['paved','inner','outer']) if (s[key]) s[key]+=shift;
+    }
+  }
+  return result;
 }

@@ -7,9 +7,9 @@ if _G.SpaFullBuild then
     return _G.SpaFullBuild
 end
 assert(not _G.SpaBuilder and not _G.SpaBarriersBuilder, "This entry point starts a fresh build. Keep an existing builder and use its Build / Resume panel.")
-local ROAD_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/d24427d6ded2602e9bc4/"
-local BARRIER_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/ceb47a03008463adbe09/"
-local TOTAL_OBJECTS = 9187
+local ROAD_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/dd36ee04f2aafeb9120e/"
+local BARRIER_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/674b921c19f8db41dcc9/"
+local TOTAL_OBJECTS = 9216
 local function download(base, name)
     local done, ok, body = false, false, nil
     task.spawn(function() ok,body=pcall(function() return game:HttpGet(base..name) end);done=true end)

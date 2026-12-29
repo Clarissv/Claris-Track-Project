@@ -1,4 +1,6 @@
 import {roadProfile} from './road-profile.mjs';
+import {edgeInset,stripeWidth,stripeTolerance} from './road-width.mjs';
+import {laSourceEdge} from './la-source.mjs';
 import {spaPitRoute} from './pit-layout.mjs';
 import {userPit} from './user-pit.mjs';
 import {read} from './model.mjs';
@@ -11,13 +13,14 @@ import {auditJoins,collisionSampler} from '../red-bull-ring/surface-audit.mjs';
 import {profileMetrics} from '../red-bull-ring/smooth-surface.mjs';
 import {station,stripSpans,chordBox,fittedBox} from './strips.mjs';
 
-// A symmetric bounding slab expands the narrower side by as much as 3.9
-// studs at La Source. Bound the left and right CSV edges independently,
+// A symmetric bounding slab expands the narrower side at La Source.
+// Bound the left and right racing edges independently,
 // including the normals of both incident chords at every sample.
-function fitEdges(road,{start,end},thickness) {
+function fitEdges(road,{start,end},thickness,inside) {
   const samples=[];
   for (let i=start; i<=end; i++) {
     const p=road[i];
+    if (inside.line[i]) samples.push(inside.line[i].pos);
     for (const d of [-p.wl,p.wr]) {
       samples.push(station(p,d));
       for (const j of [i-1,i]) if (j>=start && j<end) {
@@ -41,7 +44,7 @@ export function compileTrack(reference,features,survey) {
   if (reference.sourceSha256!==features.sourceSha256 || survey.sourceSha256!==reference.sourceSha256 ||
       survey.centerlineSha256!==reference.centerlineSha256 || features.centerlineSha256!==reference.centerlineSha256)
     throw Error('Mismatched Spa references');
-  const {road,gradedSurface} = roadProfile(reference);
+  const {road,gradedSurface,roadWidth} = roadProfile(reference);
   const settings = {layoutScale:1, pitWidth:18, roadThickness:.5, jointMaxStep:.013, curbWidth:3.2,
     curbHeight:.105, groundClearance:.25, roadMaxLength:260, roadTolerance:.105, roadMaxTurnDegrees:2.85};
   const {points,route}=userPit(reference,read('source/user-pit-route.json'));
@@ -55,7 +58,8 @@ export function compileTrack(reference,features,survey) {
   const initial=adaptiveSegments(road,settings.roadMaxLength,settings.roadTolerance,
     settings.roadMaxTurnDegrees*Math.PI/180,.006,.08*Math.PI/180,1.3);
   const lanes=refineRoad(road,initial,{thickness:settings.roadThickness,maxStep:settings.jointMaxStep});
-  lanes.parts=lanes.spans.map(s=>fitEdges(road,s,settings.roadThickness));
+  const inside=laSourceEdge(road);
+  lanes.parts=lanes.spans.map(s=>fitEdges(road,s,settings.roadThickness,inside));
   const pitSpans=adaptiveSegments(pit,160,.13,4*Math.PI/180,.014,.13*Math.PI/180);
   const pits=refineRoad(pit,pitSpans,{closed:false,thickness:.5,maxStep:settings.jointMaxStep});
   const place=(fit,key) => fit.spans.map((s,i) => ({...s,index:push(key,fit.parts[i])}));
@@ -63,14 +67,15 @@ export function compileTrack(reference,features,survey) {
   const paintEdges=(line,key,other) => {
     const result=[], height=collisionSampler(other);
     for (const side of [-1,1]) {
-      const edge=line.map(p => station(p,side*((side>0?p.wr:p.wl)-.55)));
+      const edge=line.map((p,i) => side<0 && line===road && inside.line[i]
+        ? station(inside.line[i],edgeInset) : station(p,side*((side>0?p.wr:p.wl)-edgeInset)));
       const clear=edge.map(([x,,z])=>!Number.isFinite(height(x,z)));
       for (let i=0; i<edge.length-1;) {
         if (!clear[i]) { i++; continue; }
         const start=i;
         while (i<edge.length-1 && clear[i+1]) i++;
-        for (const [a,b] of stripSpans(edge,start,i,{horizontal:.214,vertical:.034,length:240})) {
-          const p=chordBox(edge,a,b,line[(a+b)>>1].normal,.52,.04,4,.053,.095);
+        for (const [a,b] of stripSpans(edge,start,i,{horizontal:stripeTolerance,vertical:.034,length:240})) {
+          const p=chordBox(edge,a,b,line[(a+b)>>1].normal,stripeWidth,.04,4,.053,.095);
           result.push({index:push(key,p,true),side,start:a,end:b});
         }
         i++;
@@ -80,11 +85,10 @@ export function compileTrack(reference,features,survey) {
   };
   const edgeMarkingSegments=paintEdges(road,'edgeMarkings',pits.parts);
   const pitMarkingSegments=paintEdges(pit,'pitMarkings',lanes.parts);
-  const kerbPoints=road.map(p => ({...p,roadPlane:p.surfacePlane}));
   // Pick up the narrow outside strip at La Source that the coarse texture
   // raster misses. Its long tail follows the gravel bed past the pit exit.
   const runs=[...features.tidy.kerbRuns,{side:1,start:4*80,end:4*113}];
-  const kerbs=addContinuousKerbs(kerbPoints,runs,pits.parts,settings,push);
+  const kerbs=addContinuousKerbs(road,runs,pits.parts,settings,push,inside);
   const physical=kerbs.spans.filter(s=>!s.paint).map(s=>s.index);
   const fitted=fitKerbsToLane([...lanes.parts,...pits.parts],physical.map(i=>parts[i]),road);
   physical.forEach((i,k)=>{parts[i]=fitted.parts[k];});
@@ -102,11 +106,11 @@ export function compileTrack(reference,features,survey) {
     pitRoute:route,groundLift:0,retainedHeightRange:[Math.min(...road.map(p=>p.pos[1])),Math.max(...road.map(p=>p.pos[1]))],
     settings,groups,timingIndex:timing,roadSegments,edgeMarkingSegments,kerbSpans:kerbs.spans,kerbRuns:kerbs.runs,runoffSpans:[],
     pitSegments,pitMarkingSegments,pitPoints:pit,pitLayout,pitLane:{widthStuds:settings.pitWidth,lengthStuds:pit.at(-1).s},
-    catalogRoles:[],nonCollidingPartIndices:visual,gradedSurface,
+    catalogRoles:[],nonCollidingPartIndices:visual,gradedSurface,roadWidth,
     limitations:['Vehicles, live object capacity and slot saves require testing in the game.',
       'Broad banks, buildings and barriers are approximated with rectangular parts. Trees are left for manual placement.']};
   const plan={meta,parts,centerline:road.map(p=>[...p.pos,p.wr,p.wl,p.s,...p.normal])};
   meta.surfaceSmoothing={before:profileMetrics(reference.points),after:profileMetrics(road),
     roadJoins:auditJoins(plan,roadSegments,true),pitJoins:auditJoins(plan,pitSegments,false),roadCount:roadSegments.length};
-  return {plan,road,pit,push};
+  return {plan,road,pit,push,inside};
 }

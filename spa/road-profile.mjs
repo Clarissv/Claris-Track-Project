@@ -6,9 +6,10 @@ import {parseTrackCsv, transform2, unit} from '../red-bull-ring/track-geometry.m
 import {smoothDrivingPoints} from '../red-bull-ring/smooth-surface.mjs';
 import {densifyDriving} from '../red-bull-ring/layout.mjs';
 import {fitSourceRamps} from '../suzuka/source-ramps.mjs';
+import {applyWidths} from './road-width.mjs';
 
-// Every eighth vertex is an original CSV station. Intersections with the model
-// supply heights and camber only. Never smooth either horizontal coordinate.
+// Every eighth vertex is an original CSV station. Retain the original widths
+// while fitting elevation and camber. Transfer the GLB spans after grading.
 function fromCsv(reference) {
   // The original snapshot used CRLF. Git may check it out with LF.
   const data = fs.readFileSync(new URL('source/Spa.csv', here),'utf8').replace(/\r?\n/g,'\r\n');
@@ -68,5 +69,8 @@ export function roadProfile(reference) {
   const gradedSurface = {...metrics, knots:planes.map(p => (p.start+seam)%n).sort((a,b) => a-b),
     glbSamples:errors.length, glbRmsStuds:Math.sqrt(errors.reduce((s,v) => s+v*v,0)/errors.length),
     glbMaxStuds:Math.max(...errors), maxBank:Math.max(...road.map(p => Math.abs(p.bank)))};
-  return {road,gradedSurface};
+  // Keep the established vertical alignment. The slab fitter and full-width
+  // overlap audit below the profile stage check the new edges on those planes.
+  const roadWidth=applyWidths(road,reference,read('source/road-edges.json'));
+  return {road,gradedSurface,roadWidth};
 }
