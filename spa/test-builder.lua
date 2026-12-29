@@ -65,7 +65,7 @@ local function instance(class)
     return setmetatable({ _props = { ClassName = class, Name = class, Shape = "Block", CFrame = cf(), Size = vector(1, 1, 1), Color = Color3.new(1, 1, 1), Material = "SmoothPlastic", MaterialVariant = "", ChildAdded = signal(), Activated = signal() }, _children = {}, _attributes = {} }, instanceMeta)
 end
 Instance = { new = instance }
-function methods:IsA(class) return self.ClassName == class or class == "BasePart" and self.ClassName == "Part" end
+function methods:IsA(class) return self.ClassName == class or class == "BasePart" and (self.ClassName == "Part" or self.ClassName == "MeshPart") end
 function methods:GetChildren() local out = {}; for _, v in ipairs(self._children) do out[#out + 1] = v end; return out end
 function methods:GetDescendants() local out = {}; for _, v in ipairs(self._children) do out[#out + 1] = v; for _, c in ipairs(v:GetDescendants()) do out[#out + 1] = c end end; return out end
 function methods:FindFirstChild(name, recursive) for _, v in ipairs(recursive and self:GetDescendants() or self:GetChildren()) do if v.Name == name then return v end end end
@@ -303,16 +303,20 @@ api.ClearPreview()
 fixtureDocument.meta.placementAnchor = { position = {100,1,-40} }
 local malformedAnchor = pcall(loadBuilder)
 assert(not malformedAnchor and _G.SpaBuilder == api, "Invalid anchor heights must fail before replacing the current builder")
-fixtureDocument.meta.variant = "clear-start-compact"
-fixtureDocument.meta.placementAnchor = {name="clear-area",position={100,0,-40}}
-fixtureDocument.meta.startDomain = {halfSize=200,center={100,-40}}
+fixtureDocument.meta.variant = "pit-apron"
+fixtureDocument.meta.placementAnchor = {name="pit-apron",position={100,0,-40},roadHeight=7.8}
 api = fresh()
-fixtureDocument.meta.startDomain.center[1] = 101
-assert(not pcall(loadBuilder) and _G.SpaBuilder == api, "A mismatched domain must fail before replacing the current session")
-fixtureDocument.meta.startDomain = nil
-assert(not pcall(loadBuilder) and _G.SpaBuilder == api, "Missing clear-start metadata must fail before replacing the current session")
-fixtureDocument.meta.variant = nil
+local apronPreview=api.Preview():FindFirstChild("StandingPoint_PREVIEW_ONLY")
+assert(math.abs(apronPreview.CFrame.Y-13.05)<.00001,"Preview must sit on top of the pit apron")
+pauseAfterFirst=true;api.Build()
+assert(api.State=="paused" and math.abs(root.CFrame.Y-15.05)<.00001 and not root.Anchored,"Return must clear the new sloping pavement")
+pauseAfterFirst=false;api.Build()
+assert(api.State=="complete" and math.abs(root.CFrame.Y-15.05)<.00001,"Resuming must not lift the character twice")
+fixtureDocument.meta.placementAnchor.roadHeight = nil
+assert(not pcall(loadBuilder) and _G.SpaBuilder == api, "Missing apron height must fail before replacing the session")
 fixtureDocument.meta.placementAnchor = nil
+assert(not pcall(loadBuilder) and _G.SpaBuilder == api, "Missing pit anchor must fail before replacing the session")
+fixtureDocument.meta.variant = nil
 api = fresh()
 api.Config.Origin = cf(1500,20,-1500)
 onPlacement = function(args)

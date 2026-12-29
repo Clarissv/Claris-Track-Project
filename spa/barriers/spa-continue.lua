@@ -23,10 +23,11 @@ local run = {busy=true,nextIndex=api.NextIndex,expectedServerCount=api.ExpectedS
 _G.SpaBarrierContinue = run
 local start, anchored = character:GetPivot(), root.Anchored
 api.Config.FollowBuild = true
-api.Config.FollowSettleTime = .75
+if not api.MatchesPending then api.Config.FollowSettleTime = .75 end
 api.Config.PlacementTimeout = 30
 api.Config.StreamingTimeout = 10
 local function matches(object)
+    if api.MatchesPending then return api.MatchesPending(object) end
     if object.ClassName ~= "Part" or object.Shape ~= Enum.PartType.Block then return false end
     if (object.Position-request.cf.Position).Magnitude > .01 or (object.Size-request.size).Magnitude > .01 then return false end
     if object.CFrame.RightVector:Dot(request.cf.RightVector) < .999 or object.CFrame.UpVector:Dot(request.cf.UpVector) < .999 then return false end

@@ -1,6 +1,6 @@
 -- Elevated Spa-Francorchamps builder for Jakarta (place 14005966837).
--- TUM centreline/widths with model elevation, low kerbs, pit lane and tidied runoff.
--- Template: use spa-run.lua to load the builder and its separate JSON plan.
+-- Perimeter, pit walls, fencing and native vegetation for the matching base.
+-- The matching launcher supplies the JSON plan.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,7 +13,6 @@ local player = Players.LocalPlayer
 local CONFIG = {
     CatalogName = nil, -- Auto-select a plain rectangular Part from the live manifest.
     Origin = nil, -- Map center at the asphalt surface. nil: grass beneath you.
-    StartAt = "clear-area", -- Your standing point maps to the empty grass area beside the pit.
     Altitude = 0,
     GroundY = nil, -- Optional top height of your existing grass platform.
     GroundClearance = 0.25, -- Slight lift above the existing grass plate.
@@ -25,8 +24,8 @@ local CONFIG = {
     FollowBuild = true, -- Move your character near the active section while building.
     FollowDistance = 48,
     FollowHeight = 12,
-    FollowSettleTime = 0.75,
-    MaxObjects = 1111,
+    FollowSettleTime = 0.12, -- Local moves. Long streaming jumps get extra time.
+    MaxObjects = 1391,
     ServerObjectLimit = 10000, -- Local count guard; Jakarta's server save cap is not established by the export.
     SaveObjectLimit = nil, -- Set only to a confirmed Jakarta save limit; includes other placed objects.
     ApplyAppearance = true, -- Color/material controls require the game's Build Tools Plus access.
@@ -113,11 +112,15 @@ function api.Inspect()
     local folder = ReplicatedStorage:FindFirstChild("PlacementObject")
     folder = folder and folder:FindFirstChild("Object")
     assert(folder, "ReplicatedStorage.PlacementObject.Object is missing")
-    local candidates, plus = {}, hasPlus()
+    local candidates, native, plus = {}, {}, hasPlus()
     for _, entry in ipairs(manifest) do
         if type(entry) == "table" and type(entry.name) == "string" and type(entry.guid) == "string" then
             local template = folder:FindFirstChild(entry.guid, true)
-            if plainBlock(template) or (entry.name == "Others68" and concreteBlock(template)) then
+            if VEGETATION[entry.name] then
+                if (not entry.plus or plus) and vegetationTemplate(template) then
+                    native[entry.name] = {entry=entry, template=template}
+                end
+            elseif plainBlock(template) or (entry.name == "Others68" and concreteBlock(template)) then
                 print(string.format("[SpaBarriersBuilder] Block: %s | category=%s | plus=%s", entry.name, tostring(entry.category), tostring(entry.plus == true)))
                 if not entry.plus or plus then table.insert(candidates, { entry = entry, template = template }) end
             end
@@ -142,14 +145,18 @@ function api.Inspect()
     assert(selected, "No accessible plain rectangular Part found; choose a different catalog name or inspect game access")
     roleSelected = {}
     for i, role in ipairs(CATALOG_ROLES) do
+        roleSelected[i] = native[role.name]
         for _, candidate in ipairs(candidates) do
             if candidate.entry.name == role.name then roleSelected[i] = candidate; break end
         end
-        assert(roleSelected[i], "Required barrier tile " .. role.name .. " is missing, inaccessible, or is not a plain rectangular Part")
+        if not roleSelected[i] then
+            selected = nil
+            error("Required catalog asset " .. role.name .. " is missing, inaccessible, or has unsupported geometry")
+        end
     end
     for i, candidate in ipairs(candidates) do if candidate == selected then candidateIndex = i end end
     if catalogButton then catalogButton.Text = "Block: " .. selected.entry.name .. "  >" end
-    local roadInfo = #CATALOG_ROLES > 0 and (" Road: " .. CATALOG_ROLES[1].name .. ".") or ""
+    local roadInfo = " Scenery assets: " .. #CATALOG_ROLES .. "."
     status(string.format("%d parts. Catalog: %s.%s Appearance access: %s", #PLAN, selected.entry.name, roadInfo, plus and "yes" or "no"))
     return selected.entry.name, manifest
 end
@@ -172,11 +179,43 @@ local function geometry(index, cf, scale)
     local frame = CFrame.fromMatrix(position, Vector3.new(p[8],p[9],p[10]), Vector3.new(p[11],p[12],p[13]))
     return cf * frame, Vector3.new(p[4], p[5], p[6]) * scale, PALETTE[p[7]]
 end
+-- Mesh parts take a size vector. A Model takes an absolute scale and a
+-- pivot, which may be offset from its bounding box by a substantial amount.
+-- Keep the lower face on the surveyed bank when fitting a smaller model.
+local function vegetationRequest(candidate,index,frame,size,cf,scale,apply)
+    local template = candidate.template
+    local request = {index=index,name=candidate.entry.name,template=template,
+        baseCatalogName=selected.entry.name,applyAppearance=apply,appearance=false,
+        origin=cf,scale=scale,canCollide=false}
+    local box, natural
+    if template:IsA("Model") then box,natural=template:GetBoundingBox() else natural=template.Size end
+    if natural.Z > natural.X and size.X > size.Z then
+        frame = frame * CFrame.Angles(0,math.pi/2,0)
+        size = Vector3.new(size.Z,size.Y,size.X)
+    end
+    if box then
+        local ratio = math.min(size.X/natural.X,size.Y/natural.Y,size.Z/natural.Z)
+        local fitted = natural * ratio
+        frame = frame * CFrame.new(0,(fitted.Y-size.Y)/2,0)
+        size = fitted
+        local relative = box:Inverse() * template:GetPivot()
+        request.modelPivot = frame * CFrame.fromMatrix(relative.Position*ratio,relative.RightVector,relative.UpVector)
+        request.modelScale = template:GetScale()*ratio
+    else
+        request.color, request.material = template.Color, template.Material
+        request.materialVariant, request.verifyAppearance = template.MaterialVariant or "", true
+    end
+    request.cf, request.size = frame, size
+    return request
+end
 local function makeRequest(index, cf, scale, apply)
     local frame, size, style = geometry(index, cf, scale)
     local roleIndex = PART_ROLE[index]
     local candidate = roleIndex and assert(roleSelected[roleIndex], "Inspect the required barrier tile first") or selected
     local template = candidate.template
+    if VEGETATION[candidate.entry.name] then
+        return vegetationRequest(candidate,index,frame,size,cf,scale,apply)
+    end
     -- Others68 receives the requested wall colour while preserving its live
     -- material/variant. Other groups use the normal plain-block palette.
     local color = roleIndex and (not apply or CATALOG_ROLES[roleIndex].appearance == "template") and template.Color or style[1]
@@ -224,10 +263,23 @@ local function followTarget(request)
         follower = { character = character, root = root, start = character:GetPivot(), anchored = root.Anchored }
         root.Anchored = true
     end
-    if (root.Position - request.cf.Position).Magnitude > CONFIG.FollowDistance then
-        character:PivotTo(CFrame.new(request.cf.Position + Vector3.new(0, request.size.Y / 2 + CONFIG.FollowHeight, 0)))
+    local distance = (root.Position - request.cf.Position).Magnitude
+    if distance > CONFIG.FollowDistance then
+        local height = math.min(request.size.Y/2 + CONFIG.FollowHeight,CONFIG.FollowDistance-1)
+        local target = request.cf.Position + Vector3.new(0,height,0)
+        -- When two nearby wall centres fit within the same follow radius,
+        -- stand between them. Never expand the current placement radius.
+        if not request.template and PLAN[request.index+1] then
+            local nextFrame = geometry(request.index+1, request.origin, request.scale)
+            local middle = target + (nextFrame.Position-request.cf.Position)*.5
+            if (middle-request.cf.Position).Magnitude <= CONFIG.FollowDistance-1 and
+               (middle-nextFrame.Position).Magnitude <= CONFIG.FollowDistance-1 then target=middle end
+        end
+        character:PivotTo(CFrame.new(target))
         streamCenter = nil
-        task.wait(CONFIG.FollowSettleTime)
+        local delay = CONFIG.FollowSettleTime
+        if workspace.StreamingEnabled and distance > 256 then delay = math.max(delay,.75) end
+        task.wait(delay)
     end
     request.characterDistance = (root.Position - request.cf.Position).Magnitude
 end
@@ -267,6 +319,22 @@ function api.ViewMap()
     camera.CFrame = CFrame.lookAt(center.Position + Vector3.new(distance, distance * 0.65, distance), center.Position)
     camera.Focus = center
 end
+local function previewVegetation(candidate,request)
+    local copy = candidate.template:Clone()
+    local function prepare(part)
+        part.Anchored,part.CanCollide,part.CanTouch,part.CanQuery = true,false,false,false
+    end
+    if request.modelPivot then
+        for _,part in ipairs(copy:GetDescendants()) do if part:IsA("BasePart") then prepare(part) end end
+        copy:ScaleTo(request.modelScale)
+        copy:PivotTo(request.modelPivot)
+    else
+        prepare(copy)
+        copy.Size,copy.CFrame = request.size,request.cf
+    end
+    copy.Name = request.name.."_PREVIEW_ONLY"
+    copy.Parent = preview
+end
 function api.Preview()
     if not selected then api.Inspect() end
     assert(not busy and not previewing, "Wait for the preview or pause the build before previewing")
@@ -282,24 +350,28 @@ function api.Preview()
     local ok, reason = pcall(function()
     for i = 1, #PLAN do
         local candidate = PART_ROLE[i] and roleSelected[PART_ROLE[i]]
-        local part = candidate and candidate.template:Clone() or Instance.new("Part")
-        local target, size, style = geometry(i, cf, scale)
-        part.Name = "Spa-FrancorchampsPreview"
-        part.Anchored = true
-        part.CanCollide = false
-        part.CanTouch = false
-        part.CanQuery = false
-        part.Size = size
-        part.CFrame = target
-        part.Color = style[1]
-        part.Material, part.MaterialVariant = style[2], style[3] or ""
-        if candidate then
-            if CATALOG_ROLES[PART_ROLE[i]].appearance == "template" then part.Color = candidate.template.Color end
-            part.Material, part.MaterialVariant = candidate.template.Material, candidate.template.MaterialVariant or ""
+        if candidate and VEGETATION[candidate.entry.name] then
+            previewVegetation(candidate,makeRequest(i,cf,scale,CONFIG.ApplyAppearance))
+        else
+            local part = candidate and candidate.template:Clone() or Instance.new("Part")
+            local target, size, style = geometry(i, cf, scale)
+            part.Name = "Spa-FrancorchampsPreview"
+            part.Anchored = true
+            part.CanCollide = false
+            part.CanTouch = false
+            part.CanQuery = false
+            part.Size = size
+            part.CFrame = target
+            part.Color = style[1]
+            part.Material, part.MaterialVariant = style[2], style[3] or ""
+            if candidate then
+                if CATALOG_ROLES[PART_ROLE[i]].appearance == "template" then part.Color = candidate.template.Color end
+                part.Material, part.MaterialVariant = candidate.template.Material, candidate.template.MaterialVariant or ""
+            end
+            part.TopSurface = Enum.SurfaceType.Smooth
+            part.BottomSurface = Enum.SurfaceType.Smooth
+            part.Parent = preview
         end
-        part.TopSurface = Enum.SurfaceType.Smooth
-        part.BottomSurface = Enum.SurfaceType.Smooth
-        part.Parent = preview
         if i % 100 == 0 then task.wait() end
     end
     if HAS_PLACEMENT_ANCHOR then
@@ -307,7 +379,7 @@ function api.Preview()
         marker.Name = "StandingPoint_PREVIEW_ONLY"
         marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = true, false, false, false
         marker.Size = Vector3.new(8,4,8) * scale
-        marker.CFrame = cf * CFrame.new((PLAN_ANCHOR + Vector3.new(0,2,0)) * scale)
+        marker.CFrame = cf * CFrame.new((PLAN_ANCHOR + Vector3.new(0,(anchor.roadHeight or 0)+2,0)) * scale)
         marker.Color, marker.Material = Color3.fromRGB(230,60,55), Enum.Material.SmoothPlastic
         marker.Parent = preview
     end
@@ -366,16 +438,39 @@ end
 local function matches(object, request, reuse)
     local owner = owners[object] or uuidOwners[objectUuid(object)]
     if owner and owner ~= request.index then return false, "object is already assigned to part " .. owner end
-    if object.ClassName ~= "Part" or object.Shape ~= Enum.PartType.Block then return false, "class/shape differs from the catalog block" end
+    if request.template then
+        if object.ClassName ~= request.template.ClassName then return false,"native asset class differs" end
+        if object:IsA("MeshPart") and object.MeshId ~= request.template.MeshId then return false,"tree mesh differs" end
+    elseif object.ClassName ~= "Part" or object.Shape ~= Enum.PartType.Block then
+        return false, "class/shape differs from the catalog block"
+    end
     -- Live server placements use UUID names, rather than their catalog labels.
     if not placedName(object.Name, request.name) then return false, "unrecognized name=" .. object.Name end
-    local positionError = (object.Position - request.cf.Position).Magnitude
+    local actual, size
+    if request.modelPivot then
+        local pivot = object:GetPivot()
+        if (pivot.Position-request.modelPivot.Position).Magnitude > (reuse and .01 or .25) or
+           math.abs(object:GetScale()-request.modelScale) > .001 then return false,"native model pivot or scale differs" end
+        local fixed = false
+        for _,child in ipairs(object:GetDescendants()) do
+            if child:IsA("BasePart") then
+                if child.CanCollide then return false,"tree collision differs" end
+                if child.Anchored then fixed=true end
+            end
+        end
+        if not fixed then return false,"no anchored model geometry" end
+        actual,size = object:GetBoundingBox()
+    else
+        actual,size = object.CFrame,object.Size
+    end
+    local positionError = (actual.Position - request.cf.Position).Magnitude
     -- Existing objects need a close geometric match: nearby short kerbs/paint
     -- are separate plan parts, even inside the replication tolerance.
     if positionError > (reuse and 0.01 or 0.25) then return false, string.format("position differs by %.3f studs", positionError) end
-    local sizeError = (object.Size - request.size).Magnitude
+    local sizeError = (size - request.size).Magnitude
     if sizeError > (reuse and 0.01 or 0.05) then return false, string.format("size differs by %.3f studs", sizeError) end
-    if object.CFrame.RightVector:Dot(request.cf.RightVector) < 0.999 or object.CFrame.UpVector:Dot(request.cf.UpVector) < 0.999 then return false, "rotation/slope differs" end
+    if actual.RightVector:Dot(request.cf.RightVector) < 0.999 or actual.UpVector:Dot(request.cf.UpVector) < 0.999 then return false, "rotation/slope differs" end
+    if request.modelPivot then return true end
     local surfaceOk,surfaceReason=roadSurfaceMatches(object,request,positionError,sizeError)
     if not surfaceOk then return false,surfaceReason end
     if request.verifyAppearance then
@@ -388,6 +483,13 @@ local function matches(object, request, reuse)
     if object.CanCollide ~= request.canCollide then return false, "CanCollide differs (expected " .. tostring(request.canCollide) .. ")" end
     if not object.Anchored then return false, "Anchored=false" end
     return true
+end
+function api.MatchesPending(object)
+    return pending ~= nil and matches(object,pending,true)
+end
+local function objectPosition(object)
+    if object:IsA("BasePart") then return object.Position end
+    if object:IsA("Model") then return object:GetPivot().Position end
 end
 local function requestStream(request, force)
     request.streaming = workspace.StreamingEnabled == true
@@ -421,14 +523,15 @@ end
 local function failureDetail(request)
     local nearest, distance
     for _, object in ipairs(request.observed or {}) do
-        if object:IsA("BasePart") then
-            local delta = (object.Position - request.cf.Position).Magnitude
+        local position = objectPosition(object)
+        if position then
+            local delta = (position - (request.modelPivot or request.cf).Position).Magnitude
             if not distance or delta < distance then nearest, distance = object, delta end
         end
     end
     if nearest then
         local _, reason = matches(nearest, request)
-        return "Observed new Part: " .. (reason or "matches now; use Resume to reconcile")
+        return "Observed new object: " .. (reason or "matches now; use Resume to reconcile")
     end
     return string.format("%d new children observed; streaming=%s. Run the diagnostic script.", #(request.observed or {}), tostring(request.streaming))
 end
@@ -593,7 +696,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"walls",1,721},{"railEdges",722,916},{"fencing",917,1111}}
+local AUTO_GROUPS = {{"walls and fencing",1,1111},{"woodland",1112,1391}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do
@@ -602,6 +705,10 @@ local function saveGroups(first,last)
     return #names>0 and table.concat(names,", ") or "plan"
 end
 local function nextSaveCount(auto,count)
+    if auto.checkpoints then
+        for _,stop in ipairs(auto.checkpoints) do if count<stop then return stop end end
+        return math.huge -- Completion always requests a confirmed final save.
+    end
     local interval=count>=auto.fineFrom and auto.fineEvery or auto.every
     local nextCount=(math.floor(count/interval)+1)*interval
     if count<auto.fineFrom then nextCount=math.min(nextCount,auto.fineFrom) end
@@ -614,6 +721,10 @@ function api.EnableAutoSave(slot,options)
     options=options or {}
     local auto={slot=slot,every=options.every or 500,fineFrom=options.fineFrom or 8500,fineEvery=options.fineEvery or 100,
         status="armed",history={},startedAt=os.clock(),loadedPrefixConfirmed=restoredCheckpoint and restoredCheckpoint.nextIndex-1 or 0}
+    if not (options.every or options.fineFrom or options.fineEvery) then
+        local base,walls=REQUIRED_BASE.count+1,#CATALOG_ROLES[1].partIndices
+        auto.checkpoints={base+math.floor(walls/2),base+walls}
+    end
     for _,key in ipairs({"every","fineFrom","fineEvery"}) do
         local value=auto[key]
         assert(type(value)=="number" and value>=1 and value<math.huge and value%1==0,"Autosave intervals must be positive integers")
@@ -626,7 +737,11 @@ function api.EnableAutoSave(slot,options)
     _G.SpaSaveClock=_G.SpaSaveClock or {notBefore=os.clock()+31}
     api.AutoSave=auto
     _G.SpaBarriersAutoSave=auto
-    status(string.format("Autosave armed: slot %d; every %d objects, every %d from %d. Inspect / Preview, then Build.",slot,auto.every,auto.fineEvery,auto.fineFrom))
+    if auto.checkpoints then
+        status(string.format("Slot %d saves halfway through the walls, before woodland and at completion.",slot))
+    else
+        status(string.format("Slot %d saves every %d objects, every %d from %d.",slot,auto.every,auto.fineEvery,auto.fineFrom))
+    end
     return auto
 end
 function api.DisableAutoSave()
@@ -747,19 +862,22 @@ function api.Build()
     paused, busy, api.State = false, true, "building"
     -- Index confirmed/pre-existing objects once. New requests wait only on newly added
     -- children instead of repeatedly scanning thousands of unrelated objects.
-    local buckets = {}
+    local buckets, indexed = {}, {}
     local function bucketKey(position)
         return string.format("%d:%d:%d", math.floor(position.X), math.floor(position.Y), math.floor(position.Z))
     end
     local function indexObject(object)
-        if not object:IsA("BasePart") then return end
-        local key = bucketKey(object.Position)
+        local position = objectPosition(object)
+        if not position then return end
+        local key = bucketKey(position)
+        if indexed[object] == key then return end
+        indexed[object] = key
         buckets[key] = buckets[key] or {}
         table.insert(buckets[key], object)
     end
     for _, object in ipairs(folder:GetChildren()) do indexObject(object) end
     local function indexedMatch(request)
-        local pos, found = request.cf.Position, nil
+        local pos, found = (request.modelPivot or request.cf).Position, nil
         for x = -1, 1 do for y = -1, 1 do for z = -1, 1 do
             local key = bucketKey(pos + Vector3.new(x, y, z))
             for _, object in ipairs(buckets[key] or {}) do
@@ -799,11 +917,15 @@ function api.Build()
                 local started = os.clock()
                 local candidates = {}
                 request.observed = candidates
-                request.beforeCount = #folder:GetChildren()
                 connection = folder.ChildAdded:Connect(function(object) table.insert(candidates, object) end)
                 api.Phase = "confirming"
                 status(string.format("Confirmed %d / %d; confirming part %d", index - 1, #PLAN, index), true)
-                endpoint:FireServer(request.name, request.cf, request.size, 0, request.appearance and request.color or nil, request.appearance and request.material or nil, request.appearance and request.materialVariant or nil, request.canCollide)
+                if request.template then
+                    -- Preserve the catalog's textures, transparency and materials.
+                    endpoint:FireServer(request.name, request.modelPivot or request.cf, request.modelScale or request.size, nil, nil, nil, nil, request.canCollide)
+                else
+                    endpoint:FireServer(request.name, request.cf, request.size, 0, request.appearance and request.color or nil, request.appearance and request.material or nil, request.appearance and request.materialVariant or nil, request.canCollide)
+                end
                 local object, refreshed
                 local deadline = started + CONFIG.PlacementTimeout
                 repeat
@@ -827,7 +949,7 @@ function api.Build()
                 -- A final scan catches replication that raced ChildAdded/property updates.
                 if not object then object, duplicateReason = findPlacement(folder, request) end
                 assert(not duplicateReason, duplicateReason)
-                assert(object, string.format("Unconfirmed part %d. %s No automatic retry.", index, failureDetail(request)))
+                if not object then error(string.format("Unconfirmed part %d. %s No automatic retry.", index, failureDetail(request))) end
                 indexObject(object)
                 record(object, index, true)
                 local remaining = CONFIG.PlacementInterval - (os.clock() - started)
@@ -940,6 +1062,6 @@ end
 if restoredCheckpoint then
     status(string.format("Checkpoint loaded: %d confirmed; next part %d. Load the saved build, inspect, then Resume.", api.NextIndex - 1, api.NextIndex))
 else
-    status(string.format("Jakarta Spa-Francorchamps: %d / %d objects. Inspect, preview, then Build. Full-circuit barriers: add to the completed compact road.", #PLAN, CONFIG.MaxObjects))
+    status(string.format("Spa-Francorchamps: %d barriers, fence pieces and woodland props. Inspect, preview, then Build.", #PLAN))
 end
 return api

@@ -98,7 +98,7 @@ export function compileTrack(reference,features,survey) {
   const timing=road.findLastIndex(p=>local(p.pos)[0]<-73.5),mark=road[timing];
   const cross=[station(mark,-mark.wl),station(mark,mark.wr)];
   push('startFinish',chordBox(cross,0,1,mark.normal,1.05,.04,4,.046,0),true);
-  const meta={format:'spa-elevated-v1',variant:'clear-start-compact',name:'Spa-Francorchamps',
+  const meta={format:'spa-elevated-v1',variant:'pit-apron',name:'Spa-Francorchamps',
     gameTarget:{name:'Jakarta',placeId:14005966837,saveObjectLimit:null},
     scope:'Elevated Spa GP circuit, custom pit route, gravel, paved runoff and fitted trackside structures',
     palette:structuredClone(palette),sourceSha256:reference.sourceSha256,centerlineSha256:reference.centerlineSha256,
@@ -108,7 +108,7 @@ export function compileTrack(reference,features,survey) {
     pitSegments,pitMarkingSegments,pitPoints:pit,pitLayout,pitLane:{widthStuds:settings.pitWidth,lengthStuds:pit.at(-1).s},
     catalogRoles:[],nonCollidingPartIndices:visual,gradedSurface,roadWidth,
     limitations:['Vehicles, live object capacity and slot saves require testing in the game.',
-      'Broad banks, buildings and barriers are approximated with rectangular parts. Trees are left for manual placement.']};
+      'Banks, buildings and barriers use rectangular parts. Forests use native catalog props on surveyed hillsides.']};
   const plan={meta,parts,centerline:road.map(p=>[...p.pos,p.wr,p.wl,p.s,...p.normal])};
   meta.surfaceSmoothing={before:profileMetrics(reference.points),after:profileMetrics(road),
     roadJoins:auditJoins(plan,roadSegments,true),pitJoins:auditJoins(plan,pitSegments,false),roadCount:roadSegments.length};

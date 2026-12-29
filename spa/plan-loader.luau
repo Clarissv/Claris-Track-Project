@@ -27,10 +27,9 @@ if anchor then
     assert(anchor.position[2] == 0, "Spa-Francorchamps: horizontal standing anchor must use the plan datum")
     PLAN_ANCHOR = Vector3.new(anchor.position[1],0,anchor.position[3])
 end
-if meta.variant == "clear-start-compact" then
-    local domain = meta.startDomain
-    assert(type(domain) == "table" and domain.halfSize == 200 and type(domain.center) == "table" and #domain.center == 2, "Spa-Francorchamps: missing clear starting area")
-    assert(anchor and anchor.name == "clear-area" and anchor.position[1] == domain.center[1] and anchor.position[3] == domain.center[2], "Spa-Francorchamps: clear area and standing anchor differ")
+if meta.variant then
+    assert(meta.variant == "pit-apron" and anchor and anchor.name == "pit-apron", "Spa-Francorchamps: use the matching pit-apron plan")
+    assert(finite(anchor.roadHeight) and anchor.roadHeight > 0, "Spa-Francorchamps: missing pit-apron height")
 end
 local PALETTE = {}
 assert(type(meta.palette) == "table" and #meta.palette > 0, "Spa-Francorchamps: missing palette")

@@ -27,11 +27,7 @@ if anchor then
     assert(anchor.position[2] == 0, "Spa-Francorchamps: horizontal standing anchor must use the plan datum")
     PLAN_ANCHOR = Vector3.new(anchor.position[1],0,anchor.position[3])
 end
-if meta.variant == "clear-start-compact" then
-    local domain = meta.startDomain
-    assert(type(domain) == "table" and domain.halfSize == 200 and type(domain.center) == "table" and #domain.center == 2, "Spa-Francorchamps: missing clear starting area")
-    assert(anchor and anchor.name == "clear-area" and anchor.position[1] == domain.center[1] and anchor.position[3] == domain.center[2], "Spa-Francorchamps: clear area and standing anchor differ")
-end
+-- VEGETATION_CATALOG
 local PALETTE = {}
 assert(type(meta.palette) == "table" and #meta.palette > 0, "Spa-Francorchamps: missing palette")
 for i, entry in ipairs(meta.palette) do
@@ -60,18 +56,22 @@ local CATALOG_ROLES, PART_ROLE = meta.catalogRoles or {}, {}
 assert(type(CATALOG_ROLES) == "table", "Spa-Francorchamps: invalid catalog roles")
 for roleIndex, role in ipairs(CATALOG_ROLES) do
     assert(type(role) == "table" and type(role.name) == "string" and #role.name > 0 and (role.appearance == "color" or role.appearance == "template") and type(role.partIndices) == "table", "Spa-Francorchamps: invalid catalog role")
+    assert(role.name == "Others68" or (VEGETATION[role.name] and role.appearance == "template"), "Unknown scenery role")
     for _, index in ipairs(role.partIndices) do
         assert(finite(index) and index % 1 == 0 and index >= 0 and index < #PLAN and not PART_ROLE[index + 1], "Spa-Francorchamps: invalid or duplicate catalog role index")
+        assert(not VEGETATION[role.name] or NON_COLLIDING[index + 1], "Vegetation must be non-colliding")
         PART_ROLE[index + 1] = roleIndex
     end
 end
+assert(CATALOG_ROLES[1] and CATALOG_ROLES[1].name=="Others68", "Missing native wall assignments")
+for index=1,#PLAN do assert(PART_ROLE[index], "Missing catalog asset for scenery object "..index) end
 local bounds = meta.planBounds
 assert(type(bounds) == "table" and type(bounds.min) == "table" and type(bounds.max) == "table" and #bounds.min == 3 and #bounds.max == 3, "Spa-Francorchamps: missing plan bounds")
 for k = 1, 3 do assert(finite(bounds.min[k]) and finite(bounds.max[k]) and bounds.min[k] <= bounds.max[k], "Spa-Francorchamps: invalid plan bounds") end
 local PLAN_BOUNDS = {Vector3.new(bounds.min[1], bounds.min[2], bounds.min[3]), Vector3.new(bounds.max[1], bounds.max[2], bounds.max[3])}
 local REQUIRED_BASE = meta.requiredBase
 assert(type(REQUIRED_BASE) == "table" and finite(REQUIRED_BASE.count) and REQUIRED_BASE.count > 0 and REQUIRED_BASE.count % 1 == 0 and type(REQUIRED_BASE.checksum) == "string" and type(REQUIRED_BASE.version) == "string" and type(REQUIRED_BASE.references) == "table" and #REQUIRED_BASE.references > 0, "Missing matching road requirements")
-assert(meta.variant == "clear-start-compact-barriers", "Use the matching barrier plan")
+assert(meta.variant == "pit-apron-barriers", "Use the matching Spa scenery plan")
 local INITIAL_SERVER_COUNT
 local restoredCheckpoint
 if launchMode == "resume" or launchMode == "handoff" then
@@ -80,7 +80,7 @@ if launchMode == "resume" or launchMode == "handoff" then
         assert(type(liveCheckpoint)=="table" and liveCheckpoint.previous==_G.SpaBarriersBuilder and liveCheckpoint.previous.State~="building", "Keep the stopped road session loaded for handoff")
         saved=liveCheckpoint
         assert(type(saved.placed)=="table" and finite(saved.sentCount) and saved.sentCount>=0 and saved.sentCount%1==0 and finite(saved.reusedCount) and saved.reusedCount>=0 and saved.reusedCount%1==0,"Invalid live road ownership/counts")
-        for index,object in pairs(saved.placed) do assert(finite(index) and index%1==0 and index>=1 and index<saved.nextIndex and object:IsA("BasePart"),"Invalid live road ownership") end
+        for index,object in pairs(saved.placed) do assert(finite(index) and index%1==0 and index>=1 and index<saved.nextIndex and (object:IsA("BasePart") or object:IsA("Model")),"Invalid live scenery ownership") end
     else
     local ok, contents = pcall(readfile, checkpointPath or "SpaBarriers/spa-barriers-jakarta-checkpoint.json")
     if not ok and checkpointPath then ok, contents = pcall(readfile, "SpaBarriers/spa-barriers-jakarta-checkpoint.json") end

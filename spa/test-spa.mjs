@@ -14,7 +14,7 @@ import {crossSections} from './cross-sections.mjs';
 import {auditBarriers,checksum} from './barriers/generate-reference.mjs';
 import {runtimePlan} from './make-package.mjs';
 import {sha} from '../red-bull-ring/reference.mjs';
-import {intersectsDomain} from '../red-bull-ring/clear-start/domain.mjs';
+import {auditWoodland} from './woodland.mjs';
 import {auditLowClearance} from '../red-bull-ring/clear-start/compact/audit-low-clearance.mjs';
 import {volumeAudit} from '../red-bull-ring/bulk-terrain.mjs';
 const read=n=>JSON.parse(fs.readFileSync(new URL(n,import.meta.url))),plan=read('spa-plan.json'),barriers=read('barriers/barrier-plan.json'),source=read('source/spa-reference.json');
@@ -70,17 +70,25 @@ test('the racing surface and pit are complete and safe for a low chassis',()=>{
   const car=auditLowClearance(plan,{stride:8});assert.equal(car.missing,0);assert(car.maxCrestRiseStuds<.08);assert(car.maxOverhangRiseStuds<.08);
 });
 
-test('grass and runoff have complete recoverable edges and an empty starting square',()=>{
+test('grass and runoff have complete recoverable edges and continuous banks',()=>{
   const m=plan.meta;
   for(const a of [m.shoulderAudit,m.runoffTransitionAudit,m.pitShoulderAudit]){assert.equal(a.missing,0);assert(a.maxStepStuds<.4);assert(a.maxDropStuds<.4);}
-  assert.equal(m.startDomain.halfSize,200);
-  for(const p of [...plan.parts,...barriers.parts])assert(!intersectsDomain(p,{...m.startDomain,guard:0}));
+  assert.equal(m.startDomain,undefined);
+  assert.equal(m.spawnApproach,undefined);
+  assert.equal(m.terrain.foundationIndices.length,16);
 });
 
 test('real barrier paths produce concrete parts clear of all driving solids',()=>{
   assert.equal(barriers.meta.sourceSha256,plan.meta.sourceSha256);
   assert(barriers.parts.length>100);assert(barriers.meta.chains.length>20);
-  assert(barriers.meta.catalogRoles.every(r=>r.name==='Others68'));
+  const {groups,catalogRoles,railPairs,fenceFrames}=barriers.meta;
+  assert.equal(catalogRoles[0].name,'Others68');
+  assert.deepEqual(catalogRoles[0].partIndices,[...groups.walls,...groups.railEdges,...groups.fencing].sort((a,b)=>a-b));
+  for (const [parent,edge] of railPairs) assert.equal(edge,parent+1,'Build rail lips in the same pass');
+  for (const {parent,rail,posts} of fenceFrames) {
+    assert(rail-parent<=2 && rail>parent);
+    assert(posts.every((id,j)=>id===rail+j+1));
+  }
   const roads=select(plan,['asphalt','pitLane','curbs']);
   assert.equal(volumeAudit({parts:roads},barriers.parts).intersections.length,0);
   // Also check the rectangular overhangs beyond nominal lane widths.
@@ -175,8 +183,6 @@ test('native Others75 covers the whole road, pit, paddock and all paved recovery
   const mapped=new Set(ids);
   assert(m.terrain.nativePavedParts>1000);
   for(const s of m.terrain.edgeSpans) if(['paved','pitApron'].includes(s.kind)) assert(mapped.has(s.index));
-  assert.deepEqual(barriers.meta.catalogRoles[0].partIndices,barriers.parts.map((_,i)=>i));
-  assert(!Object.keys(m.groups).some(name=>/tree|grove/i.test(name)));
   const cover=auditFootprints(plan,crossSections(load('source/trackside.json'),plan.centerline));
   assert.deepEqual(cover,m.coverAudit);assert.equal(cover.grassIntrusions,0);assert.equal(cover.missing,0);
   assert(cover.pavedSamples>600000 && cover.gravelSamples>350000);
@@ -205,7 +211,7 @@ test('the five wall paths stay grounded, connected and clear of the car and arch
   assert.deepEqual(barriers.meta.runs.map(r=>r.name),['outer','inner','pitDivider','busStop','pitExit']);
   assert(audit.joins>700 && audit.attachedFenceParts>150 && audit.minPitClearanceStuds>=6 && audit.minRoadClearanceStuds>=6);
   assert.equal(audit.drivingSolidIntersections,0);
-  assert.equal(barriers.meta.nonCollidingPartIndices.length,audit.attachedFenceParts);
+  assert.deepEqual(barriers.meta.nonCollidingPartIndices,[...barriers.meta.groups.fencing,...barriers.meta.groups.vegetation]);
   assert.deepEqual(auditStructures(plan,barriers),plan.meta.structureAudit);
   const m=plan.meta;
   assert.equal(m.buildings.pit.bays.length,32);assert.equal(m.circuitDetails.pitBoxes.length,16);
@@ -217,10 +223,33 @@ test('the five wall paths stay grounded, connected and clear of the car and arch
   assert.equal(m.structureAudit.headroomStuds,12);
 });
 
-test('starting plate has an unobstructed level perimeter and a continuous grass approach',()=>{
-  const audit=auditSpawn(plan);assert.deepEqual(audit,plan.meta.spawnAudit);
-  assert(audit.maxRim<.05 && audit.maxStep<.12 && audit.missing===0);
-  assert.equal(plan.meta.spawnApproach.width,64);
+test('the first garage has an open paved spawn, a clear route into pit lane and no exposed plate',()=>{
+  const audit=auditSpawn(plan,barriers);assert.deepEqual(audit,plan.meta.spawnAudit);
+  assert.equal(plan.meta.placementAnchor.name,'pit-apron');
+  assert.deepEqual(plan.meta.placementAnchor,barriers.meta.placementAnchor);
+  assert(audit.samples>5000 && audit.maxStep<.05 && audit.minTerrainCover>.5 && audit.minPavementCover>1);
+  assert(audit.fromEntry<10 && audit.laneGap>=14 && audit.facadeGap>=14);
+  const blocked={...plan,meta:{...plan.meta,placementAnchor:{...plan.meta.placementAnchor,position:plan.meta.buildings.pit.center}}};
+  assert.throws(()=>auditSpawn(blocked,barriers),/Spawn/);
+});
+
+test('surveyed native groves, shrubs and trees are grounded beyond the wall paths',()=>{
+  const {meta,parts}=barriers,ids=meta.groups.vegetation;
+  const survey=read('source/woodland.json');
+  assert.equal(survey.sourceSha256,plan.meta.sourceSha256);
+  assert.equal(survey.centerlineSha256,plan.meta.centerlineSha256);
+  assert.equal(survey.cells.length,meta.woodland.cells);
+  assert.deepEqual(meta.catalogRoles.slice(1).map(r=>r.name).sort(),['Others102','Others103','Others106','Others107','Others108','Others97','Tree1']);
+  assert(meta.woodland.inner>90 && meta.woodland.outer>90 && meta.woodland.counts.Others97>=200);
+  assert.equal(ids.length,280);
+  assert.deepEqual(auditWoodland(plan,barriers),meta.audit.woodland);
+  assert.deepEqual(meta.catalogRoles.flatMap(r=>r.partIndices).sort((a,b)=>a-b),parts.map((_,i)=>i));
+  const floating={meta,parts:[...parts]},i=ids[0];
+  floating.parts[i]=[...parts[i]];floating.parts[i][1]+=100;
+  assert.throws(()=>auditWoodland(plan,floating),/Floating/);
+  const crossing={meta,parts:[...parts]};
+  crossing.parts[i]=[...plan.centerline[0].slice(0,3),...parts[i].slice(3)];
+  assert.throws(()=>auditWoodland(plan,crossing),/enters the circuit/);
 });
 
 test('all runtime indices, transforms, release hashes and checkpoint references agree',()=>{
@@ -231,11 +260,24 @@ test('all runtime indices, transforms, release hashes and checkpoint references 
   for(const {index,part} of req.references)assert.deepEqual(part,plan.parts[index-1]);
   const both=fs.readFileSync(new URL('build-all.lua',import.meta.url),'utf8');
   for(const [prefix,manifest,data] of [['',base,plan],['barriers/',wall,barriers]]) {
-    validateParts(data,m.startDomain);
+    validateParts(data);
     assert.equal(manifest.partsSha256,sha(JSON.stringify(data.parts)));
     const route=prefix+'releases/'+manifest.version+'/';
     assert(both.includes('/spa/'+route));
     assert.deepEqual(read(route+'runtime-plan.json'),runtimePlan(data));
+    for (const file of manifest.files) {
+      const body=fs.readFileSync(new URL(prefix+file.path,import.meta.url));
+      assert.equal(body.length,file.bytes);
+      assert.equal(sha(body),file.sha256);
+    }
+    for (const name of ['spa-builder.lua','loader.lua']) {
+      const code=fs.readFileSync(new URL(prefix+name,import.meta.url),'utf8').replaceAll('\r\n','\n');
+      assert.equal(code,fs.readFileSync(new URL(route+name,import.meta.url),'utf8'));
+      assert(!code.includes('-- GENERATED_DATA') && !code.includes('__VEGETATION_NAMES__'));
+    }
     assert.equal(manifest.partCount,data.parts.length);
   }
+  assert.equal(both,fs.readFileSync(new URL('barriers/releases/'+wall.version+'/build-all.lua',import.meta.url),'utf8'));
+  assert(both.includes('local TOTAL_OBJECTS = '+wall.combinedObjects));
+  for (const r of barriers.meta.catalogRoles.slice(1)) assert(both.includes(r.name+'=true'));
 });

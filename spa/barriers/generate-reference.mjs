@@ -7,8 +7,8 @@ import {packed} from '../strips.mjs';
 import {boxCorners,boxBasis} from '../../red-bull-ring/geometry.mjs';
 import {collisionSampler,topHeight} from '../../red-bull-ring/surface-audit.mjs';
 import {volumeAudit,boxesOverlap} from '../../red-bull-ring/bulk-terrain.mjs';
-import {intersectsDomain} from '../../red-bull-ring/clear-start/domain.mjs';
 import {KDTree} from '../../red-bull-ring/track-geometry.mjs';
+import {addWoodland,auditWoodland} from '../woodland.mjs';
 
 export const readBase=()=>read('spa-plan.json');
 export function checksum(parts) {
@@ -37,15 +37,14 @@ const surfaceOf=base=>collisionSampler(base.meta.groups.terrain.map(i=>base.part
 // Open steel fencing keeps the two grandstands visible. Each rail is
 // supported by uprights on the actual sloping wall below it. The rail and
 // posts are extra detail, with the continuous solid wall carrying impacts.
-function addFencing(base,parts,groups,runs) {
-  const {local}=siteFrame(base.meta), ids=groups.fencing=[], frames=[];
+function addFencing(base,parts,ids,frames,index,name) {
+  const {local}=siteFrame(base.meta);
   const insert=p=>{ ids.push(parts.length); return parts.push(p)-1; };
-  for (const run of runs) for (const index of run.indices) {
-    const p=parts[index], [u,v]=local(p);
-    const inFront=run.name==='outer' && u>240&&u<840&&v>60&&v<160;
-    const uphill=run.name==='outer' && p[0]>412&&p[0]<725&&p[2]>-1440&&p[2]<-1080;
-    const pit=run.name==='pitDivider' && u<1050;
-    if (!inFront && !uphill && !pit) continue;
+  const p=parts[index], [u,v]=local(p);
+  const inFront=name==='outer' && u>240&&u<840&&v>60&&v<160;
+  const uphill=name==='outer' && p[0]>412&&p[0]<725&&p[2]>-1440&&p[2]<-1080;
+  const pit=name==='pitDivider' && u<1050;
+  if (inFront || uphill || pit) {
     const {right,up,back}=boxBasis(p),center=p.slice(0,3).map((x,i)=>x+up[i]*p[4]/2);
     const height=pit?3.35:5.4, postCount=Math.ceil(p[5]/24);
     const rail=insert(packed(center.map((v,k)=>v+up[k]*height),.26,.29,p[5],7,right,up));
@@ -57,7 +56,6 @@ function addFencing(base,parts,groups,runs) {
     }
     frames.push({parent:index,rail,posts});
   }
-  return frames;
 }
 
 export function fitBarriers(base) {
@@ -66,7 +64,8 @@ export function fitBarriers(base) {
     throw Error('Barriers and road use different sources');
   const ground=surfaceOf(base), sections=crossSections(survey,base.centerline);
   const paths=contours(base,sections).map(c=>fitPath(c,ground));
-  const parts=[],chains=[],runs=[],ribs=[];
+  const parts=[],chains=[],runs=[],railPairs=[],fenceFrames=[];
+  const groups={walls:[],railEdges:[],fencing:[]};
   for (const {name,spans,closed} of paths) {
     const indices=[];
     let chain, stripe=0;
@@ -76,35 +75,38 @@ export function fitBarriers(base) {
         chain={name,role,indices:[],path:[a.q]}; chains.push(chain);
       }
       chain.path.push(b.q); chain.indices.push(index); indices.push(index);
+      groups.walls.push(index);
       if (role==='impact') parts.push(panel(span,3.5,4.45,3+stripe++%2,1.04));
       else if (role==='rail') {
         // The second, narrower backed strip leaves a bright rolled edge above
         // the darker rail face. Both extend into solid ground along the run.
         parts.push(panel(span,1.55,3.32,1));
-        ribs.push({parent:index,part:panel(span,1.29,3.76,5)});
+        railPairs.push([index,parts.length]);groups.railEdges.push(parts.length);
+        parts.push(panel(span,1.29,3.76,5));
       } else parts.push(panel(span,1.95,3.95,name==='pitDivider'?6:2));
+      // Complete nearby details before moving to the next span.
+      addFencing(base,parts,groups.fencing,fenceFrames,index,name);
     }
     runs.push({name,indices,closed,lengthStuds:spans.reduce((s,p)=>s+distance(p.a.q,p.b.q),0)});
   }
-  const groups={walls:parts.map((_,i)=>i),railEdges:[]};
-  const railPairs=ribs.map(({parent,part})=>{
-    const edge=parts.length; parts.push(part); groups.railEdges.push(edge); return [parent,edge];
-  });
-  const fenceFrames=addFencing(base,parts,groups,runs);
-  const corners=parts.flatMap(boxCorners);
-  return {meta:{format:base.meta.format,variant:'clear-start-compact-barriers',name:'Spa-Francorchamps perimeter and pit wall',
-    gameTarget:base.meta.gameTarget,partCount:parts.length,palette,
-    planBounds:{min:[0,1,2].map(k=>Math.min(...corners.map(q=>q[k]))),max:[0,1,2].map(k=>Math.max(...corners.map(q=>q[k])))},
+  const result={meta:{format:base.meta.format,variant:'pit-apron-barriers',name:'Spa-Francorchamps barriers and woodland',
+    gameTarget:base.meta.gameTarget,palette:structuredClone(palette),
     catalogRoles:[{name:'Others68',appearance:'color',partIndices:parts.map((_,i)=>i)}],
-    nonCollidingPartIndices:groups.fencing,groups,chains,runs,railPairs,fenceFrames,
+    nonCollidingPartIndices:[...groups.fencing],groups,chains,runs,railPairs,fenceFrames,
     reference:{name:survey.name,materials:{rail:survey.materials.rail,impact:survey.materials.impact,wall:survey.materials.wall},
       method:'Intersect vertical GLB faces at CSV cross-sections, follow the connected outlines and adapt the pit branches.',
       implementation:'Recoloured Others68 impact panels, pit wall and two-tone rail sections.'},
     sourceSha256:survey.sourceSha256,centerlineSha256:survey.centerlineSha256,placementAnchor:base.meta.placementAnchor},parts};
+  addWoodland(base,result);
+  const corners=parts.flatMap(boxCorners);
+  result.meta.partCount=parts.length;
+  result.meta.planBounds={min:[0,1,2].map(k=>Math.min(...corners.map(q=>q[k]))),max:[0,1,2].map(k=>Math.max(...corners.map(q=>q[k])))};
+  return result;
 }
 
 export function auditBarriers(base,walls) {
   const ground=surfaceOf(base),{parts,meta}=walls, {groups}=base.meta;
+  const woodland=auditWoodland(base,walls);
   const driving=[...groups.asphalt,...groups.pitLane,...groups.curbs].map(i=>base.parts[i]);
   const hits=volumeAudit({parts:driving},parts).intersections;
   if (hits.length) throw Error('Barrier intersects a driving solid '+JSON.stringify(hits[0]));
@@ -114,8 +116,8 @@ export function auditBarriers(base,walls) {
   let maxGroundGap=-Infinity,minVisible=Infinity,maxBuried=0,probes=0,joins=0,mainGap=Infinity,pitGap=Infinity;
   const extrema={};
   const attached=new Set(meta.groups.fencing);
-  for (const [id,p] of parts.entries()) {
-    if (intersectsDomain(p,base.meta.startDomain)) throw Error('Barrier enters start area');
+  for (const id of meta.catalogRoles[0].partIndices) {
+    const p=parts[id];
     if (attached.has(id)) continue;
     const {back,right,up}=boxBasis(p), steps=Math.ceil(p[5]);
     for (let j=0; j<=steps; j++) for (const offset of [-.5,0,.5]) {
@@ -157,7 +159,7 @@ export function auditBarriers(base,walls) {
   }
   if (supported.size!==attached.size || [...supported].some(i=>!attached.has(i))) throw Error('Unverified fence');
   const combinedObjects=base.parts.length+parts.length+1;
-  const audit={combinedObjects,probes,joins,attachedFenceParts:supported.size,drivingSolidIntersections:hits.length,maxGroundGap,maxBuried,minVisible,
+  const audit={combinedObjects,woodland,probes,joins,attachedFenceParts:supported.size,drivingSolidIntersections:hits.length,maxGroundGap,maxBuried,minVisible,
     minRoadClearanceStuds:mainGap,minPitClearanceStuds:pitGap,extrema};
   if (maxGroundGap>=0 || minVisible<2.5 || mainGap<6 || pitGap<6) throw Error('Wall clearance '+JSON.stringify(audit));
   if (combinedObjects>=9500) throw Error('Spa exceeds 9,499 objects including grass: '+combinedObjects);

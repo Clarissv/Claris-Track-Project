@@ -1,49 +1,49 @@
 {
   "format": "spa-github-release-v1",
-  "version": "dd36ee04f2aafeb9120e",
-  "partsSha256": "8e820773d4fe80fba04e25e67289ed411252e4d7d9fc2b96d5c8fab1a58b0806",
-  "partCount": 8104,
-  "totalWithExistingGrass": 8105,
+  "version": "4b727dd2632b3dbe8a97",
+  "partsSha256": "02947b4d091b01e82e7472573c7d7668818fb557338d4e0ad09cd82f44692596",
+  "partCount": 8100,
+  "totalWithExistingGrass": 8101,
   "files": [
     {
-      "path": "releases/dd36ee04f2aafeb9120e/spa-builder.lua",
-      "bytes": 66763,
-      "sha256": "ebdd2d965f61247e2ca0dcc42485a9233fb1764c01a4ce6c37b10b5b12baa331"
+      "path": "releases/4b727dd2632b3dbe8a97/spa-builder.lua",
+      "bytes": 67111,
+      "sha256": "2799cb671ae46cb90ba3f42d8d430b972edd33fad044458f878ba8555e51577f"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/runtime-plan.json",
-      "bytes": 983970,
-      "sha256": "d0a9d346df8b262022bbe8a74a8c6dcf7b13deaff6250dbc60bca82cb038f006"
+      "path": "releases/4b727dd2632b3dbe8a97/runtime-plan.json",
+      "bytes": 981587,
+      "sha256": "7dfb9c242c3938a72a1776a4307b3851f7e6e051e82e3f54d76ef2aabf70ccc1"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/spa-save.lua",
+      "path": "releases/4b727dd2632b3dbe8a97/spa-save.lua",
       "bytes": 6089,
       "sha256": "80669f7c2435f6f3fbf7e0ecc04a6cc107f54071204d099ac527cdd40610cd0e"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/spa-checkpoint.lua",
+      "path": "releases/4b727dd2632b3dbe8a97/spa-checkpoint.lua",
       "bytes": 3811,
       "sha256": "bf4e0d5be4e2c21150c6de27cea2074d93e63a2193bbf2deb9e40c7f99d7ac70"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/spa-diagnose.lua",
+      "path": "releases/4b727dd2632b3dbe8a97/spa-diagnose.lua",
       "bytes": 5160,
       "sha256": "9449f5741665da7323358326c2b9b03d7811aebaf7cf5ee2623f7ec88ab5b798"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/spa-continue.lua",
-      "bytes": 10663,
-      "sha256": "003fb241ec3730690d8d92e1565dc4de0f4f45c4a21f8e8603eceaa98ca5e448"
+      "path": "releases/4b727dd2632b3dbe8a97/spa-continue.lua",
+      "bytes": 10757,
+      "sha256": "bb1b4b81fd27009d1a2732f7c2dd4931a75ddf728af9533e782dc81e27efceb8"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/spa-recovery.lua",
+      "path": "releases/4b727dd2632b3dbe8a97/spa-recovery.lua",
       "bytes": 3218,
       "sha256": "39d3a126cf41d273ebcbae7fb15b16de3262d4869a6832691291566d603c5411"
     },
     {
-      "path": "releases/dd36ee04f2aafeb9120e/loader.lua",
+      "path": "releases/4b727dd2632b3dbe8a97/loader.lua",
       "bytes": 2810,
-      "sha256": "4fe7c000c3b77bc202787cef40f6e96897bd6c4d7bccb7204507d51c11bd4425"
+      "sha256": "8418c290e09dec11eb9e4e319db34024cc5a99fb12b53c2c2b55da633d683902"
     }
   ]
 }

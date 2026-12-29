@@ -13,7 +13,7 @@ local http = game:GetService("HttpService")
 local plan = http:JSONDecode(inlineJson or readfile(dataPath or "SpaBarriers/spa-plan.json"))
 assert(plan.meta and plan.meta.partCount == api.Count and #plan.parts == api.Count, "Keep the matching plan in the executor workspace")
 local p = assert(plan.parts[request.index], "Invalid captured part index")
-local scale = request.size.X / p[4]
+local scale = request.scale or request.size.X / p[4] -- Models are uniformly fitted inside the planned bounds.
 assert(scale > 0 and scale < math.huge, "Invalid captured scale")
 local transform = {request.origin:GetComponents()}
 local checksum = 0

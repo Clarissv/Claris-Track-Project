@@ -122,7 +122,10 @@ local ok,reason=pcall(function()
     replacement.Build()
     run.state,run.nextIndex=replacement.State,replacement.NextIndex
 end)
-local restored,restoreReason=pcall(function() if player.Character==character then character:PivotTo(start) end end)
+local restored,restoreReason=pcall(function()
+    local active=replacement or old
+    if player.Character==character then character:PivotTo(active.ReturnTarget and active.ReturnTarget(start) or start) end
+end)
 local released,releaseReason=pcall(function() root.Anchored=anchored end)
 run.busy=false
 if coordinator then coordinator.Running=false;if not replacement then coordinator.State,coordinator.Error=oldState,oldError else coordinator.State=replacement.State end end

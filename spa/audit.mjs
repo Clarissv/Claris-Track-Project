@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import {boxBasis,boxCorners} from '../red-bull-ring/geometry.mjs';
 import {dot} from '../red-bull-ring/track-geometry.mjs';
 import {boxesOverlap,volumeAudit,clearanceAudit} from '../red-bull-ring/bulk-terrain.mjs';
-import {collisionSampler,topHeight} from '../red-bull-ring/surface-audit.mjs';
-import {intersectsDomain} from '../red-bull-ring/clear-start/domain.mjs';
+import {collisionSampler,topHeight,overlapVertices} from '../red-bull-ring/surface-audit.mjs';
 import {auditDriving,auditKerbCoverage as auditRuns,auditPitConnections} from '../red-bull-ring/audit-driving.mjs';
 import {auditLowClearance} from '../red-bull-ring/clear-start/compact/audit-low-clearance.mjs';
 import {auditShoulders,auditPitShoulders} from '../red-bull-ring/clear-start/compact/audit-shoulders.mjs';
@@ -18,10 +17,10 @@ export const structureGroups=['pitBuildings','mainStand','raidillonStand','gantr
 export const drivingGroups=['asphalt','pitLane','curbs'];
 export const select=(plan,groups)=>groups.flatMap(k=>plan.meta.groups[k].map(i=>plan.parts[i]));
 
-export function validateParts({parts,meta},domain) {
-  const indices=Object.values(meta.groups).flat();
+export function validateParts({parts,meta}) {
+  const indices=Object.values(meta.groups).flat().sort((a,b)=>a-b);
   assert.equal(indices.length,parts.length,'Ungrouped parts');
-  assert(indices.every((v,i)=>v===i),'Each build stage must be contiguous and ordered');
+  assert(indices.every((v,i)=>v===i),'Each part must belong to exactly one group');
   assert.equal(meta.partCount,parts.length);
   const checkIndices=ids=>{
     assert.equal(new Set(ids).size,ids.length,'Duplicate part assignment');
@@ -36,7 +35,6 @@ export function validateParts({parts,meta},domain) {
     assert(Number.isInteger(p[6]) && meta.palette[p[6]-1],'Invalid palette '+i);
     assert(Math.abs(Math.hypot(...right)-1)<.00002 && Math.abs(Math.hypot(...up)-1)<.00002 &&
       Math.abs(dot(right,up))<.00002 && up[1]>0,'Invalid rotation '+i);
-    assert(!intersectsDomain(p,{...domain,guard:0}),'Starting square obstructed by '+i);
   }
 }
 
@@ -67,25 +65,40 @@ export function auditFootprints(plan,sections) {
   return counts;
 }
 
-export function auditSpawn(plan) {
-  const {meta}=plan,ground=collisionSampler(select(plan,['terrain']));
-  const {width,length,landing:[x,z]}=meta.spawnApproach, [ax,az]=meta.startDomain.center;
-  const grass=-meta.settings.groundClearance;
-  let maxRim=0,perimeter=0,samples=0,maxStep=0,missing=0;
-  for (let i=-200;i<=200;i+=.25) for (const side of [-200.04,200.04]) for (const [u,v] of [[i,side],[side,i]]) {
-    const h=ground(ax+u,az+v);
-    if (!Number.isFinite(h)) missing++;
-    maxRim=Math.max(maxRim,Math.abs(h-grass));perimeter++;
-  }
-  for (let j=-width/2;j<=width/2;j+=.5) {
-    let prior=grass;
-    for (let i=.04;i<=length+20;i+=.5) {
-      const h=ground(x+i,z+j);
-      if (!Number.isFinite(h)) missing++;
-      maxStep=Math.max(maxStep,Math.abs(h-prior));prior=h;samples++;
+export function auditSpawn(plan,walls) {
+  const {meta}=plan, {position:[x,,z],roadHeight}=meta.placementAnchor;
+  const {local,world,forward}=pitFrame(meta), [u,v]=local([x,0,z]);
+  const building=meta.buildings.pit, fromEntry=u-(building.station-building.mainLength/2);
+  const laneGap=-v-meta.pitLane.widthStuds/2, facadeGap=v-building.front;
+  assert(fromEntry>0 && fromEntry<12 && laneGap>12 && facadeGap>12,'Spawn must be beside the entry end of the garages');
+  // Check every storey, including the overhanging race control roof. The
+  // standing area must be open to the sky and outside both driving lanes.
+  const landing=[x,roadHeight,z,20,1,16,1,...forward,0,1,0];
+  const obstacles=[...select(plan,[...structureGroups,...drivingGroups,'pitPaint']),...walls.parts];
+  assert(!obstacles.some(p=>overlapVertices(p,landing).length),'Obstructed pit spawn');
+  const terrain=select(plan,['terrain']), lanes=select(plan,['asphalt','pitLane']);
+  const pavement=terrain.filter(p=>[11,12].includes(p[6]));
+  const top=collisionSampler([...terrain,...lanes]), paved=collisionSampler([...pavement,...lanes]);
+  assert(Math.abs(paved(x,z)-roadHeight)<.001,'Standing height disagrees with apron');
+  let maxStep=0,samples=0;
+  for (let a=-10;a<=10;a+=.5) {
+    let prior;
+    for (let b=v-8;b<=0;b+=.25) {
+      const q=world(u+a,b), h=paved(...q);
+      assert(Number.isFinite(h) && Math.abs(h-top(...q))<.001,'Spawn needs continuous open pavement to the pit');
+      if (prior!=null) maxStep=Math.max(maxStep,Math.abs(h-prior));
+      prior=h;samples++;
     }
   }
-  return {perimeter,samples,maxRim,maxStep,missing};
+  const grass=-meta.settings.groundClearance, plate=[x,grass-.5,z,400,1,400,5,1,0,0,0,1,0];
+  let minPavementCover=Infinity,minTerrainCover=Infinity;
+  for (const part of [...lanes,...pavement]) for (const [a,b] of overlapVertices(plate,part))
+    minPavementCover=Math.min(minPavementCover,topHeight(part,a,b)-grass);
+  for (let i=-200;i<=200;i++) for (let j=-200;j<=200;j++)
+    minTerrainCover=Math.min(minTerrainCover,top(x+i,z+j)-grass);
+  assert(minPavementCover>.25 && minTerrainCover>.1,'Grass plate protrudes through the circuit');
+  assert(maxStep<.12,'Step between spawn and pit');
+  return {fromEntry,laneGap,facadeGap,heightAbovePlate:roadHeight-grass,minPavementCover,minTerrainCover,samples,maxStep};
 }
 
 export function auditKerbCoverage(plan) {
@@ -188,8 +201,8 @@ export function auditStructures(plan,walls) {
 
 export function auditCircuit(plan,walls,sections) {
   const {meta:m}=plan;
-  validateParts(plan,m.startDomain);
-  validateParts(walls,m.startDomain);
+  validateParts(plan);
+  validateParts(walls);
   m.structureAudit=auditStructures(plan,walls);
   m.terrainClearance=clearanceAudit({parts:select(plan,['asphalt','pitLane'])},select(plan,['terrain']),.01,false,true);
   assert(m.terrainClearance.maxProtrusionStuds<=0,'Terrain projects above the road');
@@ -209,7 +222,7 @@ export function auditCircuit(plan,walls,sections) {
   m.pitShoulderAudit=auditPitShoulders(ground);
   m.runoffTransitionAudit=auditIntegratedAprons(ground);
   m.coverAudit=auditFootprints(plan,sections);
-  m.spawnAudit=auditSpawn(plan);
+  m.spawnAudit=auditSpawn(plan,walls);
   m.paintAudit=auditPaint(plan);
   assert(m.paintAudit.minimum>.001 && m.paintAudit.maximum<.15,JSON.stringify(m.paintAudit));
   assert(!m.drivingAudit.uncovered && !m.drivingAudit.maxLayerRiseStuds && m.drivingAudit.maxRoadOverlapStuds<.013);
@@ -223,5 +236,4 @@ export function auditCircuit(plan,walls,sections) {
     assert(!a.missing && a.maxStepStuds<.4 && a.maxDropStuds<.4,JSON.stringify(a));
   }
   assert(!m.coverAudit.missing && !m.coverAudit.grassIntrusions,JSON.stringify(m.coverAudit));
-  assert(!m.spawnAudit.missing && m.spawnAudit.maxRim<.05 && m.spawnAudit.maxStep<.12,JSON.stringify(m.spawnAudit));
 }

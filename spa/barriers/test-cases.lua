@@ -3,7 +3,7 @@ local baseOrigin = CFrame.new(900,12,-400) * CFrame.Angles(0,.37,0)
 local baseScale = 2.5
 local reference = {}
 for k,v in ipairs(fixtureDocument.parts[1]) do reference[k]=v end
-fixtureDocument.meta.variant="clear-start-compact-barriers"
+fixtureDocument.meta.variant="pit-apron-barriers"
 Enum.Material.DiamondPlate="DiamondPlate"
 function methods:Clone()
     local copy=instance(self.ClassName)
@@ -144,9 +144,10 @@ assert(preview:GetChildren()[2]:FindFirstChild("NativeStripes"),"Concrete previe
 api.ClearPreview();api.Build()
 assert(api.State=="complete" and calls[1][1]=="Others68" and calls[1][6]=="Concrete" and calls[1][5].R==65/255 and calls[2][1]=="Others68" and calls[2][6]=="Concrete" and calls[2][5]==roadTemplate.Color,"All barriers must use concrete with the requested colours")
 stripes:Destroy();roadTemplate.Shape="Ball"
-api=newSession();api.Unload();fixtureDocument.meta.catalogRoles={{name="Others68",appearance="template",partIndices={1}}};api=loadBuilder(nil,"fixture-json")
+api=newSession();api.Unload();fixtureDocument.meta.catalogRoles={{name="Others68",appearance="template",partIndices={0,1}}};api=loadBuilder(nil,"fixture-json")
 assert(not pcall(api.Build) and api.NextIndex==1,"Concrete must still have plain rectangular collision geometry")
 roadTemplate.Shape="Block";manifest.InvokeServer=originalManifest
 -- STREAMING_TESTS
 -- FULL_BUILD_TESTS
+-- PAIRED_RELEASE_TESTS
 return "PASS: barriers inherit rotated/scaled base, preserve road, reject mismatches, pause/checkpoint/resume, prevent duplicates, and save combined counts"

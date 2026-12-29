@@ -1,6 +1,6 @@
 -- Elevated Spa-Francorchamps builder for Jakarta (place 14005966837).
--- TUM centreline/widths with model elevation, low kerbs, pit lane and tidied runoff.
--- Template: use spa-run.lua to load the builder and its separate JSON plan.
+-- TUM centreline with GLB widths and elevation. The apron covers the original plate.
+-- The matching launcher supplies the JSON plan.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,7 +13,7 @@ local player = Players.LocalPlayer
 local CONFIG = {
     CatalogName = nil, -- Auto-select a plain rectangular Part from the live manifest.
     Origin = nil, -- Map center at the asphalt surface. nil: grass beneath you.
-    StartAt = "clear-area", -- Your standing point maps to the empty grass area beside the pit.
+    StartAt = "pit-apron", -- Stand at plate centre to align the first garages.
     Altitude = 0,
     GroundY = nil, -- Optional top height of your existing grass platform.
     GroundClearance = 0.25, -- Slight lift above the existing grass plate.
@@ -60,10 +60,9 @@ if anchor then
     assert(anchor.position[2] == 0, "Spa-Francorchamps: horizontal standing anchor must use the plan datum")
     PLAN_ANCHOR = Vector3.new(anchor.position[1],0,anchor.position[3])
 end
-if meta.variant == "clear-start-compact" then
-    local domain = meta.startDomain
-    assert(type(domain) == "table" and domain.halfSize == 200 and type(domain.center) == "table" and #domain.center == 2, "Spa-Francorchamps: missing clear starting area")
-    assert(anchor and anchor.name == "clear-area" and anchor.position[1] == domain.center[1] and anchor.position[3] == domain.center[2], "Spa-Francorchamps: clear area and standing anchor differ")
+if meta.variant then
+    assert(meta.variant == "pit-apron" and anchor and anchor.name == "pit-apron", "Spa-Francorchamps: use the matching pit-apron plan")
+    assert(finite(anchor.roadHeight) and anchor.roadHeight > 0, "Spa-Francorchamps: missing pit-apron height")
 end
 local PALETTE = {}
 assert(type(meta.palette) == "table" and #meta.palette > 0, "Spa-Francorchamps: missing palette")
@@ -285,10 +284,9 @@ local function resolveOrigin()
         groundY = hit.Position.Y
     end
     assert(type(groundY) == "number" and groundY == groundY and math.abs(groundY) < math.huge, "GroundY must be finite")
-    assert(CONFIG.StartAt == "clear-area", "StartAt must be clear-area")
+    assert(CONFIG.StartAt == "pit-apron", "StartAt must be pit-apron")
     local frame = CFrame.new(root.Position.X, groundY + CONFIG.Altitude + CONFIG.GroundClearance, root.Position.Z) * CFrame.Angles(0, math.rad(CONFIG.YawDegrees), 0)
-    if CONFIG.StartAt == "clear-area" then return frame * CFrame.new(PLAN_ANCHOR * -CONFIG.Scale) end
-    return frame
+    return frame * CFrame.new(PLAN_ANCHOR * -CONFIG.Scale)
 end
 local function geometry(index, cf, scale)
     local p = PLAN[index]
@@ -325,12 +323,25 @@ local function validate(scale)
     end
     for _, p in ipairs(PLAN) do for i = 4, 6 do assert(p[i] * scale >= 0.001 and p[i] * scale <= 2048, "Scaled part exceeds game client size limits") end end
 end
+function api.ReturnTarget(target)
+    if anchor and anchor.name == "pit-apron" and origin and buildScale then
+        -- The paved apron now covers the grass. Return above it even
+        -- after a pause, without lifting the character on each resume.
+        local surface = origin * CFrame.new((PLAN_ANCHOR + Vector3.new(0,anchor.roadHeight,0)) * buildScale)
+        local dx,dz = target.X-surface.X,target.Z-surface.Z
+        if dx*dx+dz*dz <= 64 and target.Y < surface.Y+4 then
+            target = CFrame.new(0,surface.Y+4-target.Y,0) * target
+        end
+    end
+    return target
+end
 local function releaseFollower()
     local held = follower
     follower = nil
     if not held then return end
     local ok, reason = pcall(function()
-        if player.Character == held.character then held.character:PivotTo(held.start) end
+        if player.Character ~= held.character then return end
+        held.character:PivotTo(api.ReturnTarget(held.start))
     end)
     -- Restore anchoring even if the character was replaced or PivotTo failed.
     local released, detail = pcall(function() held.root.Anchored = held.anchored end)
@@ -427,7 +438,7 @@ function api.Preview()
         marker.Name = "StandingPoint_PREVIEW_ONLY"
         marker.Anchored, marker.CanCollide, marker.CanTouch, marker.CanQuery = true, false, false, false
         marker.Size = Vector3.new(8,4,8) * scale
-        marker.CFrame = cf * CFrame.new((PLAN_ANCHOR + Vector3.new(0,2,0)) * scale)
+        marker.CFrame = cf * CFrame.new((PLAN_ANCHOR + Vector3.new(0,(anchor.roadHeight or 0)+2,0)) * scale)
         marker.Color, marker.Material = Color3.fromRGB(230,60,55), Enum.Material.SmoothPlastic
         marker.Parent = preview
     end
@@ -713,7 +724,7 @@ function api.Save(slot)
 assert(not busy,"Pause the builder and wait for its current placement or save")
 return requestSlotSave(slot,false)
 end
-local AUTO_GROUPS = {{"asphalt",1,1090},{"pitLane",1091,1173},{"edgeMarkings",1174,2265},{"pitMarkings",2266,2329},{"curbs",2330,3369},{"startFinish",3370,3370},{"terrain",3371,6440},{"pitBuildings",6441,6958},{"mainStand",6959,7153},{"raidillonStand",7154,7339},{"gridPaint",7340,7465},{"pitPaint",7466,7589},{"carpet",7590,7848},{"gantry",7849,7897},{"distanceBoards",7898,8104}}
+local AUTO_GROUPS = {{"asphalt",1,1090},{"pitLane",1091,1173},{"edgeMarkings",1174,2265},{"pitMarkings",2266,2329},{"curbs",2330,3369},{"startFinish",3370,3370},{"terrain",3371,6436},{"pitBuildings",6437,6954},{"mainStand",6955,7149},{"raidillonStand",7150,7335},{"gridPaint",7336,7461},{"pitPaint",7462,7585},{"carpet",7586,7844},{"gantry",7845,7893},{"distanceBoards",7894,8100}}
 local function saveGroups(first,last)
     local names={}
     for _,group in ipairs(AUTO_GROUPS) do
@@ -859,13 +870,15 @@ function api.Build()
     paused, busy, api.State = false, true, "building"
     -- Index confirmed/pre-existing objects once. New requests wait only on newly added
     -- children instead of repeatedly scanning thousands of unrelated objects.
-    local buckets = {}
+    local buckets, indexed = {}, {}
     local function bucketKey(position)
         return string.format("%d:%d:%d", math.floor(position.X), math.floor(position.Y), math.floor(position.Z))
     end
     local function indexObject(object)
         if not object:IsA("BasePart") then return end
         local key = bucketKey(object.Position)
+        if indexed[object] == key then return end
+        indexed[object] = key
         buckets[key] = buckets[key] or {}
         table.insert(buckets[key], object)
     end
@@ -911,7 +924,6 @@ function api.Build()
                 local started = os.clock()
                 local candidates = {}
                 request.observed = candidates
-                request.beforeCount = #folder:GetChildren()
                 connection = folder.ChildAdded:Connect(function(object) table.insert(candidates, object) end)
                 api.Phase = "confirming"
                 status(string.format("Confirmed %d / %d; confirming part %d", index - 1, #PLAN, index), true)
@@ -939,7 +951,7 @@ function api.Build()
                 -- A final scan catches replication that raced ChildAdded/property updates.
                 if not object then object, duplicateReason = findPlacement(folder, request) end
                 assert(not duplicateReason, duplicateReason)
-                assert(object, string.format("Unconfirmed part %d. %s No automatic retry.", index, failureDetail(request)))
+                if not object then error(string.format("Unconfirmed part %d. %s No automatic retry.", index, failureDetail(request))) end
                 indexObject(object)
                 record(object, index, true)
                 local remaining = CONFIG.PlacementInterval - (os.clock() - started)
@@ -1059,6 +1071,6 @@ end
 if restoredCheckpoint then
     status(string.format("Checkpoint loaded: %d confirmed; next part %d. Load the saved build, inspect, then Resume.", api.NextIndex - 1, api.NextIndex))
 else
-    status(string.format("Jakarta Spa-Francorchamps: %d / %d objects. Inspect, preview, then Build. Compact terrain: under 9500 total objects; clear 400 x 400 stud grass starting area.", #PLAN, CONFIG.MaxObjects))
+    status(string.format("Spa-Francorchamps: %d parts. Stand at the grass centre to start beside the pit building. Inspect, preview, then Build.", #PLAN))
 end
 return api

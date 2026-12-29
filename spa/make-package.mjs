@@ -5,6 +5,14 @@ import {here,read} from './model.mjs';
 import {sha} from '../red-bull-ring/reference.mjs';
 
 const text=(dir,name)=>fs.readFileSync(new URL(name,dir),'utf8').replaceAll('\r\n','\n');
+export function expandCatalog(source,plan) {
+  if (!source.includes('-- VEGETATION_CATALOG')) return source;
+  const names=plan.meta.catalogRoles.filter(role=>role.appearance==='template').map(role=>role.name);
+  if (!names.length || names.some(n=>!/^\w+$/.test(n))) throw Error('Missing native vegetation names');
+  const catalog=text(here,'barriers/vegetation-catalog.luau')
+    .replace('__VEGETATION_NAMES__','{'+names.map(n=>n+'=true').join(',')+'}');
+  return source.replace('-- VEGETATION_CATALOG',()=>catalog);
+}
 export function immutable(dir,name,body) {
   const file=new URL(name,dir);
   if (fs.existsSync(file)) {
@@ -17,16 +25,16 @@ export function immutable(dir,name,body) {
 // builder and the recovery/checkpoint helpers. No GLB or audit data needed.
 export function runtimePlan({meta,parts}) {
   const fields=['format','variant','name','gameTarget','palette','partCount','placementAnchor','planBounds',
-    'startDomain','requiredBase','catalogRoles','nonCollidingPartIndices','partsSha256'];
+    'requiredBase','catalogRoles','nonCollidingPartIndices','partsSha256'];
   return {meta:Object.fromEntries(fields.filter(k=>k in meta).map(k=>[k,meta[k]])),parts};
 }
 
 export function packageStage(dir,plan,route,extras) {
   if (plan.meta.partsSha256!==sha(JSON.stringify(plan.parts))) throw Error('Unverified plan geometry');
-  const builder=text(dir,'builder-template.luau').replace('-- GENERATED_DATA',()=>text(dir,'plan-loader.luau'));
+  const builder=expandCatalog(text(dir,'builder-template.luau').replace('-- GENERATED_DATA',()=>text(dir,'plan-loader.luau')),plan);
   const loaderTemplate=text(dir,'github-loader-template.luau');
   const assets={'spa-builder.lua':Buffer.from(builder),'runtime-plan.json':Buffer.from(JSON.stringify(runtimePlan(plan)))};
-  for (const name of extras) assets[name]=Buffer.from(text(dir,name));
+  for (const name of extras) assets[name]=Buffer.from(expandCatalog(text(dir,name),plan));
   const hash=crypto.createHash('sha256').update(loaderTemplate);
   for (const [name,body] of Object.entries(assets)) hash.update(name).update('\0').update(body);
   const version=hash.digest('hex').slice(0,20),release=new URL('releases/'+version+'/',dir);

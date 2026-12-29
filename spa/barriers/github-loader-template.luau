@@ -40,7 +40,7 @@ if _G.SpaBarriersBuilder and mode ~= "resume" then
     if mode == "autosave" then api.EnableAutoSave(slot) end
     return api
 end
-print("[Spa-Francorchamps] Loading full-circuit barriers for the completed compact road...")
+print("[Spa-Francorchamps] Loading barriers and native woodland for the completed circuit...")
 local run = compile("spa-builder.lua")
 local plan = download("runtime-plan.json")
 local api=run(nil, plan, mode == "resume" and "resume" or nil, CHECKPOINT)

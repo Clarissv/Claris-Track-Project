@@ -8,6 +8,15 @@ local fullHeartbeat=signal()
 local stageCalls,downloads={},{}
 local pauseRoad,failRoad,failBarrier,unsavedRoad=false,false,false,false
 local fullRoad,fullBarriers
+local mismatch,verifyCalls=false,0
+local nativeNames={"Others97","Others102","Others103","Others106","Others107","Others108","Tree1"}
+local nativeParts={}
+for _,name in ipairs(nativeNames) do nativeParts[name]=child(catalog,"MeshPart","guid-"..name) end
+local function fullManifest()
+    local list={{name="Block",guid="guid-block"},{name="Others75",guid="guid-road"},{name="Others68",guid="guid-road"}}
+    for _,name in ipairs(nativeNames) do list[#list+1]={name=name,guid="guid-"..name} end
+    return list
+end
 warn=function() end
 game.GetService=function(self,name)
     if name=="RunService" then return {IsClient=function() return true end,Heartbeat=fullHeartbeat} end
@@ -21,7 +30,7 @@ end
 local function fakeBuilder(isBarrier)
     local b={State="ready",Count=isBarrier and 200 or 8173,NextIndex=1,ExpectedServerCount=isBarrier and 8174 or 1}
     function b.EnableAutoSave(slot,options) assert(slot==3);b.AutoSave={};b.Options=options end
-    function b.VerifyServerCount() return {matches=true,serverCount=b.ExpectedServerCount} end
+    function b.VerifyServerCount() verifyCalls=verifyCalls+1;return {matches=not mismatch,serverCount=b.ExpectedServerCount} end
     function b.Show() b.Shown=true end
     function b.Pause() b.State="paused" end
     function b.Build()
@@ -48,13 +57,14 @@ local function resetFull()
     pauseRoad,failRoad,failBarrier,unsavedRoad=false,false,false,false
     fullRoad,fullBarriers=nil,nil
     placedCountOverride=function() return 1 end
-    manifest.InvokeServer=function() return {{name="Others75",guid="guid-road"},{name="Others68",guid="guid-road"}} end
+    manifest.InvokeServer=fullManifest
 end
 resetFull()
 assert(not pcall(fullLoader) and not pcall(fullLoader,0) and not pcall(fullLoader,5) and #downloads==0 and #stageCalls==0,"A fresh build must require an explicit valid save slot")
 local all=fullLoader(3)
 assert(all.State=="complete" and #stageCalls==2 and stageCalls[1]=="road" and stageCalls[2]=="barriers","One load must complete both stages in order")
 assert(fullBarriers.AutoSave.lastSuccess.objectCount==all.TotalObjects,"Complete must include the final combined slot save")
+assert(fullBarriers.Options==nil,"Use the scenery builder's checkpoint schedule")
 local beforeDownloads=#downloads
 assert(fullLoader(3)==all and #stageCalls==2 and #downloads==beforeDownloads,"Repeated load must reuse full-build progress")
 for _,url in ipairs(downloads) do assert(url:find("/releases/",1,true),"Both stages must use pinned releases") end
@@ -70,10 +80,21 @@ resetFull();unsavedRoad=true;all=fullLoader(3)
 assert(all.State=="stopped" and not fullBarriers,"An unconfirmed final road save must block the handoff")
 resetFull();failBarrier=true;all=fullLoader(3)
 assert(all.State=="stopped" and #stageCalls==2 and fullRoad.State=="complete","Barrier failure must preserve the completed base")
+resetFull();mismatch=true;all=fullLoader(3)
+local attempts=verifyCalls
+fullHeartbeat:Fire();fullHeartbeat:Fire()
+assert(all.State=="stopped" and verifyCalls==attempts and not fullBarriers,"A count mismatch must not trigger a retry loop")
+mismatch=false;all.Resume()
+assert(all.State=="complete" and #stageCalls==2 and not all.Error,"Explicit resume must recheck the saved road without rebuilding it")
 resetFull();placedCountOverride=function() return 2 end
 assert(not pcall(fullLoader,3) and #stageCalls==0,"Fresh-build loader must reject an existing build before placing")
 resetFull();manifest.InvokeServer=function() return {{name="Others75",guid="guid-road"}} end
 assert(not pcall(fullLoader,3) and #stageCalls==0,"Missing concrete must be caught before road placement")
+resetFull();manifest.InvokeServer=function() local list=fullManifest();table.remove(list,4);return list end
+assert(not pcall(fullLoader,3) and #stageCalls==0,"Missing grove must be caught before road placement")
+resetFull();nativeParts.Tree1.ClassName="Folder"
+assert(not pcall(fullLoader,3) and #stageCalls==0,"An invalid tree must stop preflight")
+for _,obj in pairs(nativeParts) do obj:Destroy() end
 game.HttpGet,loadstring,game.GetService=savedHttp,savedLoad,savedService
 _G.SpaFullBuild=nil
 _G.SpaBuilder,_G.SpaBarriersBuilder=savedRoad,savedBarrier

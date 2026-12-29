@@ -1,4 +1,4 @@
--- One fresh-build entry point: road, terrain, perimeter and pit barriers, final save.
+-- One fresh-build entry point for the circuit, barriers and native woodland.
 local slot = tonumber((...))
 assert(slot and slot >= 1 and slot <= 4 and slot % 1 == 0, "Choose save slot 1 to 4")
 assert(game.PlaceId == 14005966837 and game:GetService("RunService"):IsClient(), "Run in Jakarta with Build Tools enabled")
@@ -7,9 +7,11 @@ if _G.SpaFullBuild then
     return _G.SpaFullBuild
 end
 assert(not _G.SpaBuilder and not _G.SpaBarriersBuilder, "This entry point starts a fresh build. Keep an existing builder and use its Build / Resume panel.")
+local TOTAL_OBJECTS = __TOTAL_OBJECTS__
+-- VEGETATION_CATALOG
+-- BEGIN PACKAGE INPUTS
 local ROAD_BASE = "__ROAD_BASE__"
 local BARRIER_BASE = "__BARRIER_BASE__"
-local TOTAL_OBJECTS = __TOTAL_OBJECTS__
 local function download(base, name)
     local done, ok, body = false, false, nil
     task.spawn(function() ok,body=pcall(function() return game:HttpGet(base..name) end);done=true end)
@@ -26,6 +28,7 @@ end
 -- Resolve both immutable packages and required catalog assets before placing.
 local roadRun,barrierRun=compile(ROAD_BASE,"spa-builder.lua"),compile(BARRIER_BASE,"spa-builder.lua")
 local roadPlan,barrierPlan=download(ROAD_BASE,"runtime-plan.json"),download(BARRIER_BASE,"runtime-plan.json")
+-- END PACKAGE INPUTS
 local storage=game:GetService("ReplicatedStorage")
 local player=game:GetService("Players").LocalPlayer
 local network=assert(storage:FindFirstChild("NetworkContainer"),"Enable Build Tools first")
@@ -40,11 +43,16 @@ objects=objects and objects:FindFirstChild("Object")
 assert(objects,"Catalog templates are missing")
 local catalog=assert(functions:FindFirstChild("GetCatalogManifest"),"Catalog query is missing"):InvokeServer()
 local required={Others75=false,Others68=false}
+for name in pairs(VEGETATION) do required[name]=false end
 for _,entry in ipairs(catalog) do
     if required[entry.name]~=nil then
         local template=objects:FindFirstChild(entry.guid,true)
         assert(template,"Missing native template: "..entry.name)
-        assert(template.ClassName=="Part" and template.Shape==Enum.PartType.Block,"Expected rectangular catalog Part: "..entry.name)
+        if VEGETATION[entry.name] then
+            assert(vegetationTemplate(template),"Unsupported native vegetation: "..entry.name)
+        else
+            assert(template.ClassName=="Part" and template.Shape==Enum.PartType.Block,"Expected rectangular catalog Part: "..entry.name)
+        end
         required[entry.name]=true
     end
 end
@@ -61,7 +69,7 @@ local function finalSaveConfirmed(builder)
 end
 function api.Resume()
     if api.Running or api.State=="complete" then api.Show();return api end
-    api.Running=true
+    api.Running,api.HandoffFailure,api.Error=true,nil,nil
     task.spawn(function()
         local ok,reason=pcall(function()
             while true do
@@ -83,27 +91,35 @@ function api.Resume()
                     assert(active.ExpectedServerCount==TOTAL_OBJECTS,"Final full-build object count differs")
                     api.State="complete"
                     if heartbeat then heartbeat:Disconnect() end
-                    print("[Spa-Francorchamps full build] DONE: "..TOTAL_OBJECTS.." objects. Road, terrain and concrete barriers saved to slot "..slot..".")
+                    print("[Spa-Francorchamps full build] DONE: "..TOTAL_OBJECTS.." objects. Circuit, barriers and woodland saved to slot "..slot..".")
                     return
                 end
-                print("[Spa-Francorchamps full build] Road saved. Starting concrete barriers automatically.")
+                print("[Spa-Francorchamps full build] Road saved. Starting barriers and woodland.")
+                api.Active=barrierRun(nil,barrierPlan)
+                api.Stage="barriers"
                 local gui=player:FindFirstChild("PlayerGui")
                 local oldPanel=gui and gui:FindFirstChild("SpaBuilderPanel")
                 if oldPanel then oldPanel.Enabled=false end
-                api.Active=barrierRun(nil,barrierPlan)
-                api.Stage="barriers"
-                api.Active.EnableAutoSave(slot,{every=500,fineFrom=math.max(8500,TOTAL_OBJECTS-500),fineEvery=100})
+                -- Save midway through the walls, at the last fence and at the
+                -- end of the forest. Each save still waits for confirmation.
+                api.Active.EnableAutoSave(slot)
             end
         end)
         api.Running=false
-        if not ok then api.State="stopped";api.Error=tostring(reason);warn("[Spa-Francorchamps full build] Stopped: "..api.Error..". Use the current panel to inspect and resume; no request was retried.") end
+        if not ok then
+            api.State,api.Error="stopped",tostring(reason)
+            -- A failed handoff after a successful save requires explicit
+            -- review. Heartbeat must not repeat the count query every frame.
+            if api.Active and finalSaveConfirmed(api.Active) then api.HandoffFailure=api.Active end
+            warn("[Spa-Francorchamps full build] Stopped: "..api.Error..". Review the panel before resuming.")
+        end
     end)
     return api
 end
 -- A user can pause/resume through the existing stage panel. Once its resumed
 -- build completes, perform the same checked handoff without another loadstring.
 heartbeat=game:GetService("RunService").Heartbeat:Connect(function()
-    if not api.Running and api.Active and api.State~="complete" and finalSaveConfirmed(api.Active) then api.Resume() end
+    if not api.Running and api.Active and api.State~="complete" and finalSaveConfirmed(api.Active) and api.HandoffFailure~=api.Active then api.Resume() end
 end)
 print("[Spa-Francorchamps full build] "..TOTAL_OBJECTS.." placed objects including grass; saves replace slot "..slot..". Stand outside your vehicle; your character follows the placements for streaming.")
 return api.Resume()

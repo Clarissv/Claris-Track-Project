@@ -46,6 +46,12 @@ try {
     $fixture = $fixture.Replace('-- STREAMING_TESTS', $streamTests)
     $allTests = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'test-all.lua')).Replace('-- FULL_BUILD_SOURCE', [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\build-all.lua')))
     $fixture = $fixture.Replace('-- FULL_BUILD_TESTS', $allTests)
+    $plans = & node (Join-Path $PSScriptRoot 'test-plans.mjs')
+    if ($LASTEXITCODE -ne 0) { throw 'Could not prepare the published Spa plans' }
+    $paired = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'test-release.lua'))
+    $paired = $paired.Replace('-- RUNTIME_PLANS', ($plans -join [Environment]::NewLine))
+    $paired = $paired.Replace('-- ROAD_BUILDER', [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\spa-builder.lua')))
+    $fixture = $fixture.Replace('-- PAIRED_RELEASE_TESTS', $paired)
     if ($HttpLoader) {
         $httpTests = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'test-http-loader.lua'))
         $httpTests = $httpTests.Replace('-- HTTP_LOADER_SOURCE', [IO.File]::ReadAllText((Resolve-Path -LiteralPath $HttpLoader).Path))
