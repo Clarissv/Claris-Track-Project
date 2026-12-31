@@ -28,6 +28,23 @@ test('Spa uses the aligned 7 km route without the RBR layout enlargement',()=>{
   assert.equal(plan.meta.pitLane.widthStuds,18);
 });
 
+test('Bruxelles and the run into No Name stay downhill with limited crossfall on the asphalt',()=>{
+  const road=roadFrames(plan),asphalt=collisionSampler(select(plan,['asphalt']));
+  for (let index=550*8;index<723*8;index++) {
+    const point=road[index], next=road[index+1], row=index/8;
+    const edgeHeight=offset=>{
+      const [east,,north]=station(point,offset);
+      return asphalt(east,north);
+    };
+    const crossfall=Math.abs(edgeHeight(point.wr)-edgeHeight(-point.wl))/(point.wr+point.wl);
+    const limit=row>=612 && row<=625 ? .035 : .07;
+    assert(crossfall<limit,'Excessive crossfall at row '+row);
+    const run=Math.hypot(next.pos[0]-point.pos[0],next.pos[2]-point.pos[2]);
+    const descent=(point.pos[1]-next.pos[1])/run;
+    assert(descent>0 && descent<(row>=598 && row<635 ? .085 : .105),'Unexpected descent at row '+row);
+  }
+});
+
 test('pit bends are tangent to Bus Stop and the inside of La Source, with a straight garage section',()=>{
   const {meta:m,centerline}=plan, layout=m.pitLayout, {local}=pitFrame(m),points=m.pitPoints;
   const shape=auditPitShape(plan);

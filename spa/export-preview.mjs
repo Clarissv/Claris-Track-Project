@@ -23,6 +23,7 @@ const views={
   'Raidillon':orbit(target(257),595,1.32,.54),
   'Kemmel':orbit(target(377),1000,-.73,.68),
   'Les Combes':orbit(target(488),870,2.7,.7),
+  'Bruxelles':orbit(target(623),325,2.17,.32),
   'Pouhon':orbit(target(808),930,-.38,.54),
   'Bus Stop':orbit(target(1353),655,-.41,.7),
 };

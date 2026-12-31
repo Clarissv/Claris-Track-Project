@@ -9,6 +9,17 @@ The narrow sections gain 5-10 studs in total width, split equally between
 both edges, with 160-stud transitions. Eau Rouge/Raidillon and Fagnes gain
 10 studs; the existing wide grid, La Source and Bus Stop retain their widths.
 
+At Bruxelles, the road previously fell outwards by up to 5.50 studs across
+the exit. The new surface limits that drop to about 3 studs and stays downhill
+through No Name. The plan view, road widths and total descent are unchanged.
+
+After the GLB fit, `road-profile.mjs` adjusts the pitch at existing joins
+between CSV rows 550 and 723. Each join pivots across the full road width.
+The fit distributes the smallest squared correction to the target pitch
+changes that restores both the height and slope of the original exit plane.
+The tests sample both edges of the collision slabs, limiting crossfall to
+3.5% through rows 612–625 and 7% across the full transition.
+
 The pit follows the user's yellow route: entry at the final chicane, around
 La Source, then a tangent merge just afterward. Its final arc has a 70-stud
 radius. Both coordinates use the same smoothing parameter to avoid small

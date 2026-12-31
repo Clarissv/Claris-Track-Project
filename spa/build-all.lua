@@ -10,7 +10,7 @@ if _G.SpaFullBuild then
     return _G.SpaFullBuild
 end
 assert(not _G.SpaBuilder and not _G.SpaBarriersBuilder, "This entry point starts a fresh build. Keep an existing builder and use its Build / Resume panel.")
-local TOTAL_OBJECTS = 9496
+local TOTAL_OBJECTS = 9463
 -- Shared by the full-build preflight and the standalone scenery loader.
 -- Only the named vegetation roles may use mesh or model geometry.
 local VEGETATION = {Others97=true,Others102=true,Others103=true,Tree1=true,Others106=true,Others108=true,Others107=true}
@@ -33,8 +33,8 @@ local function vegetationTemplate(template)
 end
 
 -- BEGIN PACKAGE INPUTS
-local ROAD_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/9410f3ed0d07f4895960/"
-local BARRIER_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/392667cb77baadcf1ba6/"
+local ROAD_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/releases/d499908346743658d3f9/"
+local BARRIER_BASE = "https://raw.githubusercontent.com/Clarissv/Claris-Track-Project/main/spa/barriers/releases/36da2baf82668ec5b7dc/"
 local function download(base, name)
     local done, ok, body = false, false, nil
     task.spawn(function() ok,body=pcall(function() return game:HttpGet(base..name) end);done=true end)
