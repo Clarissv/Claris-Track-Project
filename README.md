@@ -7,6 +7,7 @@ source data, previews, generators and pinned releases together.
 sepang/
   loader.lua          Elevated Sepang
   flat/               Flat Sepang
+  full/               Sepang with terrain, garages, grandstands and scenery
 monza/
   loader.lua          Elevated Monza
   terrain/            Monza with terrain
@@ -21,6 +22,7 @@ red-bull-ring/
 |---|---:|---|
 | Elevated Sepang | 10,871 | [Sepang](sepang/README.md) |
 | Flat Sepang | 9,044 | [Flat Sepang](sepang/flat/README.md) |
+| Sepang Full with terrain, connected grandstands, garages, barriers and vegetation | 9,149 | [Sepang Full](sepang/full/README.md) |
 | Elevated Monza | 10,047 | [Monza](monza/README.md) |
 | Monza with terrain | 10,750 | [Terrain](monza/terrain/README.md) |
 | Red Bull Ring with terrain (1.5× layout) | 9,629 | [Red Bull Ring](red-bull-ring/README.md) |

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sepang International Circuit · Claris</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;--text:#f7f8ef;--muted:#b2c5c7;--gold:#ffca62;--line:#30484c;--panel:#0d1e23}
+*{box-sizing:border-box}
+body{margin:0;display:flex;height:100dvh;background:#142328;color:var(--text);font-size:13px;overflow:hidden}
+aside{flex:0 0 286px;overflow:auto;background:var(--panel);border-right:1px solid var(--line);padding:20px}
+header,h2{font-size:10px;letter-spacing:2px;font-weight:750;text-transform:uppercase;margin:0 0 10px;color:var(--muted)}
+header{display:flex;align-items:center;color:var(--gold)}
+header::before{content:'';width:25px;height:11px;transform:skew(-25deg);background:linear-gradient(to right,#12ac99 49%,transparent 49% 58%,#ffca62 58%);margin:0 11px 0 3px}
+h1{font-size:25px;line-height:1.12;letter-spacing:-.8px;margin:0 0 9px;text-wrap:balance}
+p{margin:0;color:var(--muted);line-height:1.5;font-size:12px}
+section{margin-top:16px;padding-top:15px;border-top:1px solid var(--line)}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+button{font:600 12px system-ui;color:inherit;background:#20373e;border:1px solid #385057;border-radius:6px;padding:7px 4px;cursor:pointer}
+button:hover{background:#2c4b53}button[aria-pressed=true]{color:#172326;background:var(--gold);border-color:var(--gold)}
+label{display:flex;align-items:center;gap:8px;margin-bottom:7px;cursor:pointer}input{accent-color:var(--gold);width:16px;height:16px;margin:0}
+svg{display:block;margin:auto;width:100%;height:clamp(104px,16dvh,173px);cursor:crosshair;touch-action:none}
+main{flex:1;position:relative;min-width:0;min-height:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+canvas{display:block;width:100%;height:100%;min-width:0;min-height:0;touch-action:none;cursor:grab;outline-offset:-2px}canvas:active{cursor:grabbing}
+.bar,footer{display:flex;align-items:center;gap:6px;padding:12px 18px}.bar button{min-width:32px;padding:6px 9px}
+#location{margin-right:auto;color:var(--gold);font-weight:650}
+#menu{display:none}footer{justify-content:center;font-size:12px;color:var(--muted);text-align:center}
+#error{position:absolute;top:50%;width:100%;padding:0 15px;text-align:center}a{color:var(--gold)}
+@media(max-width:800px),(max-height:560px){
+  body{flex-direction:column}aside{flex:0 0 auto;padding:10px 16px;border:0;border-bottom:1px solid var(--line);max-height:72dvh}
+  #menu{display:block;float:right;padding-inline:12px}#panel{clear:both}header{margin-bottom:4px;font-size:9px}
+  h1{font-size:16px;letter-spacing:-.4px;margin-bottom:4px}.bar{padding:8px 12px}footer{display:none}
+  nav{grid-template-columns:repeat(auto-fit,minmax(105px,1fr))}
+}
+</style></head><body>
+<aside>
+<button id="menu" aria-controls="panel" aria-expanded="true">Views</button>
+<header>Claris &nbsp; / &nbsp; Malaysia</header><h1>Sepang International Circuit</h1>
+<div id="panel">
+<p id="facts"></p>
+<section><h2>Camera views</h2><nav id="views" aria-label="Camera views"></nav></section>
+<section><h2>Layers</h2>
+<label><input type="checkbox" id="barriers" checked>Barriers and fencing</label>
+<label><input type="checkbox" id="vegetation" checked>Vegetation <span id="props"></span></label>
+<label><input type="checkbox" id="marker">Orange pit spawn marker</label>
+<p>Trees and hedges approximate the in-game models.</p></section>
+<section><h2>Jump to a point on the lap</h2>
+<svg id="map" viewBox="-1800 -1500 3600 3000" aria-label="Select a point on the track">
+<path id="route" fill="none" stroke="#faf4db" stroke-width="65" stroke-linejoin="round"/>
+<circle id="point" r="119" fill="#ffca62" stroke="#102229" stroke-width="40"/>
+</svg></section></div></aside>
+<main>
+<div class="bar"><span id="location" aria-live="polite"></span>
+<button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button><button id="reset">Reset view</button></div>
+<canvas id="scene" tabindex="0" aria-label="Sepang 3D view. Arrow keys orbit, Shift and arrows pan, plus and minus zoom."></canvas>
+<footer>Drag to orbit &nbsp; · &nbsp; Shift-drag to pan &nbsp; · &nbsp; Scroll or pinch to zoom</footer>
+<div id="error" role="status" hidden>Enable WebGL 2 or <a href="Previews/build-topdown.png">open the top view</a>.</div>
+</main>
+<script>
+/* SCENE */
+const byId=id=>document.getElementById(id),canvas=byId('scene');
+byId('facts').textContent=(info.routeMetres/1000).toFixed(3)+' km · 15 turns · '+info.objects.toLocaleString('en-US')+' objects including the grass plate';
+byId('props').textContent='('+info.props+' props)';
+byId('vegetation').disabled=!info.props;
+byId('route').setAttribute('d','M'+line.map(p=>p[0]+','+p[2]).join('L')+'Z');
+const compact=matchMedia('(max-width:800px),(max-height:560px)');
+function panel(open){
+  byId('panel').hidden=!open;
+  byId('menu').setAttribute('aria-expanded',String(open));
+  byId('menu').textContent=open?'Close':'Views';
+}
+panel(!compact.matches);
+compact.addEventListener('change',()=>panel(!compact.matches));
+byId('menu').onclick=()=>panel(byId('panel').hidden);
+const gl=canvas.getContext('webgl2',{antialias:true,alpha:false});
+if(!gl){byId('error').hidden=false;throw Error('WebGL unavailable')}
+const program=gl.createProgram();
+function shader(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(program,s)}
+shader(gl.VERTEX_SHADER,`#version 300 es
+precision highp float;
+layout(location=0) in vec3 vertex;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec3 center;
+layout(location=3) in vec3 size;
+layout(location=4) in vec3 color;
+layout(location=5) in vec3 rightAxis;
+layout(location=6) in vec3 upAxis;
+uniform mat3 camera;
+uniform vec3 target;
+uniform vec3 projection;
+out vec3 tint;
+void main(){
+  mat3 basis=mat3(rightAxis,upAxis,cross(rightAxis,upAxis));
+  vec3 pos=camera*(center-target+basis*(size*vertex));
+  gl_Position=vec4(pos*projection,1.);
+  vec3 n=normalize(basis*(normal/size));
+  float light=.54+.24*n.y+.26*max(0.,dot(n,normalize(vec3(-.54,1.,.43))));
+  tint=color*light;
+}`);
+shader(gl.FRAGMENT_SHADER,`#version 300 es
+precision highp float; in vec3 tint; out vec4 outColor;
+void main(){outColor=vec4(tint,1.);}`);
+gl.linkProgram(program);if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);gl.enable(gl.DEPTH_TEST);gl.clearColor(.078,.137,.157,1);
+const uniform=key=>gl.getUniformLocation(program,key),cam=uniform('camera'),aim=uniform('target'),proj=uniform('projection');
+function attributes(data,offset,count,instanced){
+  const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+  for(let i=0;i<count;i++){gl.enableVertexAttribArray(offset+i);gl.vertexAttribPointer(offset+i,3,gl.FLOAT,false,count*12,i*12);gl.vertexAttribDivisor(offset+i,instanced?1:0)}
+}
+const layers=batches.map(([name,shape,encoded])=>{
+  const raw=atob(encoded),data=new Float32Array(Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer);
+  const vao=gl.createVertexArray();gl.bindVertexArray(vao);attributes(shapes[shape],0,2,false);attributes(data,2,5,true);
+  return {name,vao,vertices:shapes[shape].length/6,instances:data.length/15};
+});
+let yaw,pitch,span,target,preset,scale;
+function axes(){const c=Math.cos(yaw),s=Math.sin(yaw),u=Math.sin(pitch),v=Math.cos(pitch);return [[c,0,-s],[-s*u,v,-c*u],[s*v,u,c*v]]}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function draw(){
+  const ratio=Math.min(devicePixelRatio,2),w=Math.round(canvas.clientWidth*ratio),h=Math.round(canvas.clientHeight*ratio);
+  if(!w||!h)return;
+  const [fw,fh]=preset.frame;
+  span=preset.span*scale*Math.max(1,w*fh/(h*fw));
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  gl.viewport(0,0,w,h);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const [r,u,f]=axes();
+  gl.uniformMatrix3fv(cam,false,new Float32Array([r[0],u[0],f[0],r[1],u[1],f[1],r[2],u[2],f[2]]));
+  gl.uniform3fv(aim,target);gl.uniform3f(proj,2/span,2*w/(span*h),-1/8800);
+  for(const layer of layers){if(layer.name!=='track' && !byId(layer.name).checked)continue;gl.bindVertexArray(layer.vao);gl.drawArraysInstanced(gl.TRIANGLES,0,layer.vertices,layer.instances)}
+  byId('point').setAttribute('cx',target[0]);byId('point').setAttribute('cy',target[2]);
+}
+function reset(){
+  yaw=preset.yaw;pitch=preset.pitch;scale=1;target=preset.target.slice();draw();
+}
+function view(name,camera=views[name]){
+  preset=camera;
+  if(preset.marker)byId('marker').checked=true;
+  for(const b of byId('views').children)b.setAttribute('aria-pressed',String(b.textContent===name));
+  byId('location').textContent=name;
+  if(compact.matches)panel(false);
+  reset();
+}
+for(const name in views){
+  const b=document.createElement('button');b.textContent=name;b.onclick=()=>view(name);byId('views').appendChild(b);
+}
+for(const layer of ['barriers','vegetation','marker'])byId(layer).onchange=draw;
+function zoom(factor){scale=clamp(scale*factor,26/preset.span,15000/preset.span);draw()}
+function shift(dx,dy,pan){
+  if(pan){const [r,u]=axes();target=target.map((v,i)=>v+(dy*u[i]-dx*r[i])*span/canvas.clientWidth)}
+  else{yaw-=dx*.006;pitch=clamp(pitch+dy*.005,.045,Math.PI/2)}
+  draw();
+}
+byId('reset').onclick=reset;byId('in').onclick=()=>zoom(.8);byId('out').onclick=()=>zoom(1.25);
+canvas.onkeydown=e=>{
+  const step={ArrowLeft:[-28,0],ArrowRight:[28,0],ArrowUp:[0,-28],ArrowDown:[0,28]}[e.key];
+  if(step)shift(...step,e.shiftKey);
+  else if(e.key==='+'||e.key==='=')zoom(.8);
+  else if(e.key==='-')zoom(1.25);
+  else if(e.key==='Home')reset();else return;
+  e.preventDefault();
+};
+const touches=new Map();
+function pinch(){const [a,b]=touches.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
+canvas.onpointerdown=e=>{
+  canvas.setPointerCapture(e.pointerId);
+  touches.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.shiftKey||e.button===2});
+};
+canvas.onpointermove=e=>{
+  const p=touches.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y,gap=touches.size===2?pinch():0;
+  p.x+=dx;p.y+=dy;
+  if(gap){zoom(gap/pinch());shift(dx/2,dy/2,true)}
+  else shift(dx,dy,p.pan);
+};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>touches.delete(e.pointerId);
+canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(e.deltaY,-200,200)*.0014))};
+canvas.oncontextmenu=e=>e.preventDefault();
+byId('map').onclick=e=>{
+  const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse());
+  let min=Infinity,idx=0;
+  line.forEach(([x,,z],i)=>{const d=(p.x-x)**2+(p.y-z)**2;if(d<min){min=d;idx=i}});
+  view((line[idx][3]/1000).toFixed(2)+' km',{target:line[idx].slice(0,3),span:680,yaw,pitch:.62,frame:[16,9]});
+};
+const start=Object.keys(views).find(name=>encodeURIComponent(name)===location.hash.slice(1));view(start??'Overview');
+new ResizeObserver(draw).observe(canvas);
+</script></body></html>

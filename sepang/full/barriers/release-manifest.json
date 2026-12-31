@@ -1,0 +1,56 @@
+{
+  "format": "sepang-full-github-release-v1",
+  "version": "d389a859b56e5c9dad31",
+  "partsSha256": "259470b3ee08fefbc3ccc9d473fc22b4fc35a6ed7b366cdd44be37346076bcd7",
+  "partCount": 1660,
+  "totalWithExistingGrass": 1661,
+  "combinedObjects": 9150,
+  "requiredBase": "6bb7f750bc0f62a74865",
+  "files": [
+    {
+      "path": "releases/d389a859b56e5c9dad31/sepang-builder.lua",
+      "bytes": 77881,
+      "sha256": "5188dce1d47cf9f03d040b2c3b809568f98c00031ddcabbd18d94dc9549bf698"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/runtime-plan.json",
+      "bytes": 188522,
+      "sha256": "5343fa9e499ca8476a703b156947e3fcfcf1526ba20c8830144d362c8228644a"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/sepang-save.lua",
+      "bytes": 6165,
+      "sha256": "7fbe015675ce590ddd27b4bda612c51d12baa8c03d3665ff6f855ea665e1cdcf"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/sepang-checkpoint.lua",
+      "bytes": 3138,
+      "sha256": "141bd06bb284dcc73613b234d326b4c05a23bb4374d4d1d07bc33a26e69a9d2d"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/sepang-diagnose.lua",
+      "bytes": 5208,
+      "sha256": "1782a1f65a1f48e41b285bf29239a51d8338ee4db62cbfa5fcf7fc5b89b90031"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/sepang-continue.lua",
+      "bytes": 5002,
+      "sha256": "066374c7bd3f340abf66dbac15f5d036aea2bda3aa45754ba2109df2c9e72323"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/build-all-template.luau",
+      "bytes": 8875,
+      "sha256": "1f121a9d283eafec0b914c5aa9e39946bc3ca400af0b192fd8b78f4010468cb9"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/loader.lua",
+      "bytes": 2778,
+      "sha256": "7866f0be1e2b7cec6151f0ed3b559381dbad66fc45b5e8a4ef2998388788464f"
+    },
+    {
+      "path": "releases/d389a859b56e5c9dad31/build-all.lua",
+      "bytes": 9064,
+      "sha256": "ee47fa080487bcc3b6869ddcd4af44eccf3f8c7e325bb6a187b40a2bcf72f263"
+    }
+  ]
+}
